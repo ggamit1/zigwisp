@@ -2,6 +2,8 @@
 
 A native Android puzzle game built with Kotlin, Jetpack Compose and Canvas. It runs offline on Android 8.0 or later. No account, ads or network access.
 
+[Setup and installation](SETUP.md) · [Future plan](FUTURE_PLAN.md)
+
 ## Play
 
 Tap any part of a line. Its tip must have a clear route straight ahead. The tail follows the bends off the board. A blocked exit costs one of three hearts. Missed taps are free. Clear all paths to unlock the next board. Keep three hearts to earn a perfect clear.
@@ -18,9 +20,9 @@ Tap any part of a line. Its tip must have a clear route straight ahead. The tail
 
 ## Run and test
 
-Open the project root in Android Studio, select the app configuration and run on an Android device or emulator. The project uses the Gradle wrapper and Android SDK 36. Set JAVA_HOME to a compatible JDK and ANDROID_HOME to the SDK if building from a terminal.
+Open the project root in Android Studio or run the setup script on macOS or Linux. See [SETUP.md](SETUP.md) for prerequisites, Windows commands and installation help.
 
-    ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+    ./setup.sh
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug APK is for local installation. For distribution, use a private release signing key and a new version code when updating. Keep keys and credentials out of the repository. The release variant omits the editor.
