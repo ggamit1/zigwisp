@@ -1,0 +1,131 @@
+package com.advika.arrowpuzzle
+
+import android.app.Application
+import android.content.Context
+import androidx.datastore.preferences.core.*
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+private val Context.storage by preferencesDataStore(
+    name="arrow_puzzle", corruptionHandler=ReplaceFileCorruptionHandler { emptyPreferences() }
+)
+
+data class Options(
+    val dots: Boolean = true, val sound: Boolean = true, val haptics: Boolean = true,
+    val reduced: Boolean = false, val contrast: Boolean = false
+)
+
+data class Game(
+    val levels: List<Puzzle>,
+    val current: Int = 1,
+    val attempts: Map<Int,Attempt> = emptyMap(),
+    val completed: Set<Int> = emptySet(),
+    val perfect: Set<Int> = emptySet(),
+    val options: Options = Options(),
+    val draft: Puzzle? = null
+) {
+    val board get() = draft ?: levels.first { it.id == current }
+    val attempt get() = attempts[board.id] ?: Attempt(board.ids)
+    val unlocked get() = ((completed.filter { it in 1..30 }.maxOrNull() ?: 0)+1).coerceIn(1,30)
+    fun withAttempt(value: Attempt): Game {
+        val id = board.id
+        val clear = id>0 && value.won
+        return copy(
+            attempts=attempts+(id to value),
+            completed=if (clear) completed+id else completed,
+            perfect=if (clear && value.hearts==3) perfect+id else perfect
+        )
+    }
+}
+
+private val currentKey = intPreferencesKey("current")
+private val finishedKey = stringSetPreferencesKey("completed")
+private val perfectKey = stringSetPreferencesKey("perfect")
+private val optionsKey = stringPreferencesKey("options")
+private fun key(id:Int) = stringPreferencesKey("v2_level_$id")
+
+internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
+    fun ids(key: Preferences.Key<Set<String>>) =
+        values[key].orEmpty().mapNotNull { it.toIntOrNull() }.filter { it in 1..30 || it in 101..112 || it in 201..208 }.toSet()
+    val attempts = levels.mapNotNull { level ->
+        val fields = values[key(level.id)]?.split(':') ?: return@mapNotNull null
+        if (fields.size != 3) return@mapNotNull null
+        val hearts = fields[0].toIntOrNull()?.takeIf { it in 0..3 } ?: return@mapNotNull null
+        val hints = fields[1].toIntOrNull()?.takeIf { it in 0..2 } ?: return@mapNotNull null
+        val active = fields[2].split(",").filter(String::isNotEmpty).toSet()
+        if (!level.ids.containsAll(active)) return@mapNotNull null
+        level.id to Attempt(active,hearts,hints)
+    }.toMap()
+    val o = values[optionsKey].orEmpty()
+    val options = if (o.length==5) Options(o[0]=='1',o[1]=='1',o[2]=='1',o[3]=='1',o[4]=='1') else Options()
+    val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: 1
+    return Game(levels,id,attempts,ids(finishedKey),ids(perfectKey),options)
+}
+
+class GameModel(app: Application): AndroidViewModel(app) {
+    private val store = app.storage
+    private val mutable = MutableStateFlow<Game?>(null)
+    val state: StateFlow<Game?> = mutable
+
+    init {
+        viewModelScope.launch {
+            val levels = withContext(Dispatchers.Default) {
+                readLevels(app.assets.open("levels.json").bufferedReader().use { it.readText() })
+            }
+            val values = try { store.data.first() } catch (_: IOException) { emptyPreferences() }
+            mutable.value = restore(levels,values)
+        }
+    }
+
+    private fun change(block: (Game)->Game) {
+        val old = mutable.value ?: return
+        val fresh = block(old)
+        if (fresh == old) return
+        mutable.value = fresh
+        viewModelScope.launch {
+            try {
+                store.edit { prefs ->
+                    prefs[currentKey] = fresh.current
+                    prefs[finishedKey] = fresh.completed.map(Int::toString).toSet()
+                    prefs[perfectKey] = fresh.perfect.map(Int::toString).toSet()
+                    with(fresh.options) {
+                        prefs[optionsKey] = listOf(dots,sound,haptics,reduced,contrast)
+                            .joinToString("") { if (it) "1" else "0" }
+                    }
+                    for ((id,turn) in fresh.attempts) if (id!=0) {
+                        prefs[key(id)] = "${turn.hearts}:${turn.hints}:${turn.active.joinToString(",")}"
+                    }
+                }
+            } catch (_: IOException) {
+                // Keep the live session. The next action retries the complete snapshot.
+            }
+        }
+    }
+
+    fun settings(options: Options) = change { it.copy(options=options) }
+    fun tap(id: String) = change { it.withAttempt(it.attempt.tap(it.board,id)) }
+    fun hint() = change {
+        val t = it.attempt
+        if (it.board.kids || t.hints==0 || t.over) it else it.withAttempt(t.copy(hints=t.hints-1))
+    }
+    fun restart() = change { it.withAttempt(Attempt(it.board.ids)) }
+    fun choose(id: Int) = change { game ->
+        if ((id in 1..30 && id > game.unlocked) || game.levels.none { it.id==id }) game
+        else {
+            val next = game.copy(current=id,draft=null)
+            if (next.attempt.over) next.withAttempt(Attempt(next.board.ids)) else next
+        }
+    }
+    fun preview(board: Puzzle?) = change {
+        it.copy(draft=board,attempts=it.attempts-0)
+    }
+}

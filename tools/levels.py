@@ -1,0 +1,147 @@
+"""Bake the board masks and paths. Only the generated pack is used at runtime."""
+from pathlib import Path
+import json, math, random
+from string import ascii_uppercase, ascii_lowercase
+
+ROOT = Path(__file__).resolve().parents[1]
+directions = [(1,0),(-1,0),(0,1),(0,-1)]
+names = ["Heart","Triangle","Diamond","Butterfly","Rocket","House","Cat","Tree","Star","Crown","Flower","Hourglass"]
+
+
+def inside(name,x,y):
+    # Coordinates range from -1..1 and 0..1, top to bottom.
+    a=abs(x)
+    if name=="Heart":
+        return (x*x+(1.05-2.25*y)**2-0.79)**3 <= .85*x*x*(1.05-2.25*y)**3
+    if name=="Triangle": return a<=y+.025
+    if name=="Diamond": return a<=1.04-abs(2*y-1)
+    if name=="Butterfly":
+        return a<.105 or ((a-.58)/.48)**2+((y-.30+.16*(a-.5))/.245)**2<=1 or ((a-.46)/.41)**2+((y-.75)/.25)**2<=1
+    if name=="Rocket":
+        return a<=(.46*min(y/.28,1) if y<.49 else .46+(y-.49)*1.6 if y<.83 else .24)
+    if name=="House": return a<=(y*2.2+.03 if y<.46 else .76)
+    if name=="Cat": return (a<=.92 and a>=.85-y*2 and y<.34) or (x/.98)**2+((y-.56)/.46)**2<=1
+    if name=="Tree": return a<=(.17 if y>.86 else max(.04, y*1.25-(.19 if y>.56 else .11 if y>.30 else 0)))
+    if name=="Star":
+        b=2*y-1
+        angle=abs((math.atan2(x,-b)+math.pi/5)%(2*math.pi/5)-math.pi/5)
+        return math.hypot(x,b)*(math.cos(angle)+1.82*math.sin(angle))<=1.045
+    if name=="Crown": return y>=min(a*1.06,(1-a)*.92+.06) and a<=1.05-.24*y
+    if name=="Flower":
+        b=2*y-1
+        return math.hypot(x,b)<=.81+.19*math.cos(6*math.atan2(x,b))
+    if name=="Hourglass": return a<=.23+.8*abs(2*y-1)
+    return True
+
+
+def mask(name,w,h):
+    cells={(i,j) for j in range(h) for i in range(w)
+           if inside(name,2*i/(w-1)-1,j/(h-1))}
+    x0,y0=min(x for x,y in cells),min(y for x,y in cells)
+    cells={(x-x0,y-y0) for x,y in cells}
+    return cells,max(x for x,y in cells)+1,max(y for x,y in cells)+1
+
+
+def peel(cells,w,h,kid,rng):
+    # Choose a free tip. Grow a winding path backwards into remaining cells.
+    # Prefer exits that only became possible after the previous removal.
+    left=cells.copy()
+    arrows=[]
+    ranks={}
+    while left:
+        edges=[]
+        for axis in range(2):
+            rows={}
+            for p in left: rows.setdefault(p[axis],[]).append(p[1-axis])
+            for k,values in sorted(rows.items()):
+                for q,d in [(min(values),-1),(max(values),1)]:
+                    if q-d not in values: continue
+                    x,y=(k,q) if axis==0 else (q,k)
+                    dx,dy=(0,d) if axis==0 else (d,0)
+                    depth=max((ranks.get((x+dx*j,y+dy*j),0)
+                               for j in range(1, max(w,h))),default=0)
+                    edges.append((depth,x,y,dx,dy))
+        if not edges: break
+        if kid and rng.random()<.55: rank,x,y,dx,dy=rng.choice(edges)
+        else:
+            high=max(t[0] for t in edges)
+            rank,x,y,dx,dy=rng.choice([t for t in edges if t[0]==high])
+        start=[(x,y),(x-dx,y-dy)]
+        length=rng.randint(4,9) if kid else rng.randint(5,14)
+        def grow():
+            p=start.copy()
+            for _ in range(length-2):
+                a,b=p[-1]
+                opts=[(a+u,b+v) for u,v in directions if (a+u,b+v) in left and (a+u,b+v) not in p]
+                if not opts: break
+                straight=(2*a-p[-2][0],2*b-p[-2][1])
+                p.append(straight if straight in opts and rng.random()<.43 else rng.choice(opts))
+            return p
+        def score(p):
+            neighbors={(a+u,b+v) for a,b in p for u,v in directions}
+            remaining=left.difference(p)
+            stranded=sum(not any((x+u,y+v) in remaining for u,v in directions)
+                         for x,y in neighbors&remaining)
+            return len(p)-5*stranded+rng.random()
+        path=max((grow() for _ in range(4)),key=score)
+        left.difference_update(path)
+        for p in path:ranks[p]=rank+1
+        path.reverse()
+        corners=[path[0]]
+        for prev,mid,nxt in zip(path,path[1:],path[2:]):
+            if prev[0]!=nxt[0] and prev[1]!=nxt[1]:corners.append(mid)
+        arrows.append((corners+[path[-1]],rank+1))
+    return arrows,len(left)
+
+
+def bake(idx,name,w,h,minimum,depth,kid=False):
+    cells,w,h=mask(name,w,h)
+    rng=random.Random(74291+idx)
+    best=None
+    for _ in range(36):
+        paths,gaps=peel(cells,w,h,kid,rng)
+        n=len(paths)
+        chain=max(rank for _,rank in paths)
+        free=sum(rank==1 for _,rank in paths)
+        if n<minimum or chain<depth or (not kid and free>max(4,n//9)):continue
+        score=(1-gaps/len(cells))*150 + min(chain,depth+6) - free*1.5
+        if best is None or score>best[0]:best=(score,paths,gaps,chain,free)
+        if gaps<.05*len(cells) and (kid or free<=3):break
+    if not best:raise ValueError((idx,name,w,h,n,chain,free))
+    _,paths,gaps,chain,free=best
+    rng.shuffle(paths)
+    letters=ascii_uppercase+ascii_lowercase
+    arrows={letters[i] if i<len(letters) else str(i):path for i,(path,_) in enumerate(paths)}
+    print(idx,name,w,h,len(paths),'arrows',chain,'deep',free,'open',gaps,'gaps',flush=True)
+    return dict(id=idx,width=w,height=h,shape=name,
+                mask=[''.join('#' if (x,y) in cells else '.' for x in range(w)) for y in range(h)],
+                difficulty='Kids' if kid else 'Hard' if idx<=10 else 'Expert' if idx<=20 or idx>=200 else 'Master',
+                paths=arrows)
+
+
+if __name__=="__main__":
+    pack=[]
+    for i in range(1,31):
+        name={1:'Heart',2:'Triangle',5:'Diamond',8:'Cat',10:'Heart',12:'Butterfly',15:'Rocket',
+              17:'Hourglass',19:'Crown',21:'Tree',24:'Diamond',26:'Triangle',28:'Flower',30:'Heart'}.get(i,'Maze')
+        w=13+(i-1)//2
+        h=w+4
+        if name!='Maze':
+            w+=4 if name not in ['Triangle','Diamond','Tree','Butterfly'] else 8
+            h=w if name!='Rocket' else min(w+6,40)
+        if i==30: w=h=39
+        pack.append(bake(i,name,w,h,20+i,9+i//2))
+    # Keep the introductory shapes and order the rest by work to clear.
+    pack[2:] = sorted(pack[2:], key=lambda b: len(b['paths']))
+    for i,b in enumerate(pack,1):
+        b.update(id=i,difficulty='Hard' if i<=10 else 'Expert' if i<=20 else 'Master')
+    for i,name in enumerate(names,1):
+        side=9 if name in ['Heart','Cat','House','Crown','Flower'] else 11
+        pack.append(bake(100+i,name,side,side,5,1,True))
+    for i,name in enumerate(names[:8],1):
+        side=23 if name in ['Heart','Cat','House'] else 27
+        pack.append(bake(200+i,name,side,side,28,13))
+    starter=json.loads((ROOT/'starter-levels.json').read_text())['levels']
+    for i,b in enumerate(starter[:4],1):
+        pack.append(dict(id=-i,width=b['width'],height=b['height'],difficulty='Practice',paths=b['paths']))
+    (ROOT/'app/src/main/assets/levels.json').write_text('[\n'+',\n'.join(json.dumps(b) for b in pack)+'\n]\n')

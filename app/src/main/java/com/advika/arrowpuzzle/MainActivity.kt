@@ -1,0 +1,219 @@
+package com.advika.arrowpuzzle
+
+import android.app.Application
+import android.media.AudioAttributes
+import android.media.SoundPool
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+
+class MainActivity : ComponentActivity() {
+    private val model: GameModel by viewModels()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme=lightColorScheme(primary=Blue,background=Paper,
+                surface=Paper,onSurface=Ink,onBackground=Ink)) {
+                Box(Modifier.fillMaxSize().background(Paper).safeDrawingPadding(),contentAlignment=Alignment.Center) {
+                    val state by model.state.collectAsState()
+                    val game=state
+                    if(game==null) {
+                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            ZigwispBadge(92.dp)
+                            Spacer(Modifier.height(14.dp))
+                            BrandName(32.sp)
+                            Spacer(Modifier.height(24.dp))
+                            CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
+                        }
+                    }
+                    else GameScreen(game,model)
+                }
+            }
+        }
+    }
+}
+
+private class Sounds(app: Application) {
+    val pool=SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+    private val samples=listOf(R.raw.exit_note,R.raw.bump,R.raw.win).map { pool.load(app,it,1) }
+    fun play(index: Int, rate:Float=1f) { pool.play(samples[index],.6f,.6f,1,0,rate) }
+}
+
+enum class Panel { PLAY, LEVELS, SETTINGS, EDITOR, RESET }
+
+@Composable
+private fun GameScreen(game: Game, model: GameModel) {
+    var panel by rememberSaveable { mutableStateOf(Panel.PLAY) }
+    val board=game.board
+    val turn=game.attempt
+    val options=game.options
+    var replay by remember { mutableIntStateOf(0) }
+    val camera=remember(board,replay) { Camera() }
+    val scope=rememberCoroutineScope()
+    val view=LocalView.current
+    val audio=remember { Sounds(model.getApplication()) }
+    DisposableEffect(audio) { onDispose { audio.pool.release() } }
+    var motion by remember(board) { mutableStateOf<Motion?>(null) }
+    var hint by rememberSaveable(board.id) { mutableStateOf<String?>(null) }
+    val progress=remember(board,motion) { Animatable(0f) }
+    val pulse=remember { Animatable(0f) }
+    val action=motion
+    LaunchedEffect(action) {
+        if (action!=null) {
+            val length=board.arrows.first { it.id==action.id }.cells.size
+            val ms=when {
+                action.obstruction!=null -> 450
+                options.reduced -> 100
+                else -> minOf(520,260+length*14)
+            }
+            progress.animateTo(1f,tween(ms,easing=if(action.obstruction==null) CubicBezierEasing(.28f,.05f,.52f,.94f) else LinearEasing))
+            motion=null
+        }
+    }
+    LaunchedEffect(hint,options.reduced) {
+        pulse.snapTo(0f)
+        if (hint!=null && !options.reduced) repeat(4) {
+            pulse.animateTo(1f,tween(450));pulse.animateTo(0f,tween(450))
+        }
+    }
+
+    fun leave() {
+        hint=null
+        if (game.draft!=null) {
+            model.preview(null)
+            panel=Panel.EDITOR
+        } else panel=Panel.LEVELS
+    }
+    fun start(id: Int) {
+        hint=null
+        model.choose(id)
+        panel=Panel.PLAY
+    }
+    fun reset() {
+        replay++
+        hint=null
+        model.restart()
+        panel=Panel.PLAY
+    }
+    fun tap(id: String) {
+        if (motion!=null || turn.over || panel!=Panel.PLAY || id !in turn.active) return
+        val obstacle=board.blocker(id,turn.active)
+        motion=Motion(id,obstacle?.first)
+        if (hint==id) hint=null
+        if (options.sound) when {
+            obstacle!=null -> audio.play(1)
+            turn.active.size==1 -> audio.play(2)
+            else -> audio.play(0,if(board.kids) 1f+(turn.active.size%5)*.105f else 1f)
+        }
+        if (options.haptics) view.performHapticFeedback(if (obstacle!=null && !board.kids)
+            HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.VIRTUAL_KEY)
+        model.tap(id)
+    }
+    BackHandler(panel!=Panel.LEVELS) {
+        when (panel) {
+            Panel.PLAY -> if(motion==null) leave()
+            Panel.EDITOR -> panel=Panel.LEVELS
+            else -> panel=Panel.PLAY
+        }
+    }
+
+    if (panel==Panel.LEVELS) {
+        Levels(game,::start,{ panel=Panel.EDITOR },{panel=Panel.PLAY})
+        return
+    }
+    if (panel==Panel.EDITOR) {
+        Editor({panel=Panel.LEVELS}) { puzzle -> model.preview(puzzle);panel=Panel.PLAY }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+        val compact=maxHeight<560.dp
+        val message=when {
+            motion?.obstruction!=null -> if(board.kids) "Try another arrow!" else "Blocked! Clear the marked path first."
+            hint!=null -> "Tap the blue arrow to clear it."
+            turn.over -> ""
+            camera.zoom>1.001f -> "Drag to move  ·  Tap the percentage to fit"
+            board.kids -> "Find a clear path!  ·  Unlimited hints"
+            board.id==1 && turn.active.size==board.ids.size -> "Find a clear exit  ·  Pinch or tap + to zoom"
+            board.id>0 && !board.special && board.shape!="Maze" -> board.shape
+            board.id==-1 -> "Tap anywhere on the arrow."
+            board.id==-2 -> "Both arrows have a clear exit."
+            board.id==-3 -> "Clear the top path before the one below it."
+            board.id==-4 -> "Find the open exits on your own."
+            else -> ""
+        }
+        Column(Modifier.widthIn(max=670.dp).fillMaxSize().padding(vertical=if(compact) 0.dp else 12.dp),
+            horizontalAlignment=Alignment.CenterHorizontally) {
+            Header(board,turn,compact,options.reduced,{ if(motion==null) leave() },{ if(motion==null) panel=Panel.SETTINGS })
+            Spacer(Modifier.height(if(compact) 0.dp else 12.dp))
+            // Scope gesture coroutines and remembered callbacks to a single puzzle.
+            key(board,replay) {
+                Board(board,turn,options,motion,{progress.value},camera,hint,{pulse.value},{ id -> tap(id) },
+                    Modifier.fillMaxWidth().weight(1f))
+            }
+            if(!compact || message.isNotEmpty()) Box(Modifier.height(if(compact) 23.dp else 42.dp),
+                contentAlignment=Alignment.Center) {
+                Text(message,color=if(motion?.obstruction!=null) Red else Slate,
+                    textAlign=TextAlign.Center,fontSize=14.sp)
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(if(this@BoxWithConstraints.maxWidth<365.dp) 9.dp else 22.dp)) {
+                Action("Hint",compact,turn.hints>0 && !turn.over && hint==null && motion==null,if(board.kids) -1 else turn.hints) {
+                    camera.adjust(1f,scope,options.reduced)
+                    hint=board.hint(turn.active)
+                    if (hint!=null) model.hint()
+                }
+                ZoomControls(camera,options.reduced,compact)
+                Action("Grid",compact,active=options.dots) { model.settings(options.copy(dots=!options.dots)) }
+            }
+            Spacer(Modifier.height(if(compact) 2.dp else 10.dp))
+        }
+    }
+    when(panel) {
+        Panel.SETTINGS -> Settings(options,model::settings,{panel=Panel.PLAY},{panel=Panel.RESET},
+            if(game.draft==null) ({start(-1)}) else null)
+        Panel.RESET -> Prompt("Restart this level?","The arrows, hearts and hints will reset.",
+            "Restart",::reset,"Cancel",{panel=Panel.PLAY})
+        else -> if (turn.over && motion==null) {
+            if (!turn.won) {
+                Prompt("Out of hearts","Try again with three fresh hearts.","Try again",::reset,
+                    if(board.id==0) "Editor" else "Levels",::leave)
+            } else {
+                val next=if(board.id==-4) game.unlocked else board.nextId
+                val body=when {
+                    board.id==0 -> "Your puzzle works! Return to the editor to refine it."
+                    board.id==30 -> "All 30 challenge levels cleared!"
+                    board.id==-4 -> "Practice complete! Ready for the challenge?"
+                    board.id<0 -> "You found every open exit!"
+                    board.kids -> "You cleared the ${board.shape.lowercase()}!  ★"
+                    board.special -> "${board.shape} cleared!  ·  ${game.completed.count { it in 201..208 }} of 8 shapes"
+                    turn.hearts==3 -> "Perfect clear  ·  Level ${board.id}"
+                    else -> "Level ${board.id} complete  ·  ${turn.hearts} of 3 hearts left"
+                }
+                val primary=when {
+                    board.id==0 -> "Edit puzzle"
+                    next==null -> "All levels"
+                    board.id==-4 -> "Play"
+                    board.kids || board.special -> "Next shape"
+                    else -> "Next level"
+                }
+                Celebration(board,body,primary,{if(next==null) leave() else start(next)},::reset,::leave,options.reduced)
+            }
+        }
+    }
+}

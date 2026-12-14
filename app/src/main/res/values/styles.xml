@@ -1,0 +1,8 @@
+<resources>
+    <style name="GameTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FBFCFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#2278F8</item>
+    </style>
+</resources>

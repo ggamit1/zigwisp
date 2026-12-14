@@ -1,0 +1,141 @@
+package com.advika.arrowpuzzle
+
+import org.junit.Assert.*
+import androidx.datastore.preferences.core.*
+import org.junit.Test
+import java.io.File
+import kotlin.random.Random
+
+class PuzzleTest {
+    private val levels = readLevels(File("src/main/assets/levels.json").readText())
+    // Small fixture with two blockers on one exit ray.
+    private val first = Puzzle(1,8,6,"Fixture",listOf(
+        Arrow("A",listOf(Cell(0,2),Cell(1,2),Cell(1,0),Cell(0,0))),
+        Arrow("B",listOf(Cell(2,0),Cell(2,3))),
+        Arrow("C",listOf(Cell(3,1),Cell(5,1),Cell(5,0))),
+        Arrow("D",listOf(Cell(4,2),Cell(6,2),Cell(6,0))),
+        Arrow("E",listOf(Cell(7,4),Cell(5,4),Cell(5,3)))
+    ))
+
+    @Test fun everyBoardClearsWithHintsOrRandomFreeMoves() {
+        assertEquals((1..30).toList(),levels.filter { it.id in 1..30 }.map { it.id })
+        assertEquals(12,levels.count { it.kids })
+        assertEquals(8,levels.count { it.special })
+        assertEquals(4,levels.count { it.id<0 })
+        for (b in levels) repeat(20) { seed ->
+            var attempt = Attempt(b.ids)
+            val random=Random(seed)
+            repeat(b.arrows.size) {
+                val free=attempt.active.filter { b.blocker(it,attempt.active)==null }
+                assertTrue(b.hint(attempt.active) in free)
+                attempt=attempt.tap(b, if(seed==0) b.hint(attempt.active)!! else free.random(random))
+            }
+            assertTrue(attempt.won)
+            assertEquals(3,attempt.hearts)
+            assertNull(b.hint(attempt.active))
+        }
+    }
+
+    @Test fun nearestBlockerAndHeartLoss() {
+        assertEquals(Cell(5,2) to "D",first.blocker("E",first.ids))
+        assertEquals(Cell(5,1) to "C",first.blocker("E",first.ids-"D"))
+        assertNull(first.blocker("E",first.ids-"D"-"C"))
+        var turn=Attempt(first.ids)
+        repeat(3) { turn=turn.tap(first,"E") }
+        assertTrue(turn.over)
+        assertFalse(turn.won)
+        assertEquals(0,turn.hearts)
+        assertEquals(turn,turn.tap(first,"C"))
+        assertEquals(turn,turn.tap(first,"E"))
+    }
+
+    @Test fun lineHeadAndEmptySpaceHitTests() {
+        assertEquals("A",first.hit(.6f,2.1f,.4f,first.ids))
+        assertEquals("A",first.hit(0f,0f,.4f,first.ids))
+        assertNull(first.hit(0f,0f,.4f,first.ids-"A"))
+        assertNull(first.hit(1.5f,1f,.55f,first.ids))
+        assertNull(first.hit(-2f,0f,.4f,first.ids))
+        val move=Attempt(first.ids).tap(first,"A")
+        assertEquals(move,move.tap(first,"A"))
+        assertEquals(move,move.tap(first,"missing"))
+    }
+
+    @Test fun clearingAndReplayingKeepsUnlocks() {
+        val clear=Game(levels).withAttempt(Attempt(emptySet()))
+        assertEquals(2,clear.unlocked)
+        assertEquals(setOf(1),clear.perfect)
+        val replay=clear.withAttempt(Attempt(first.ids,1))
+        assertEquals(2,replay.unlocked)
+        assertEquals(clear.perfect,replay.perfect)
+    }
+
+    @Test fun challengingCampaignAndShapes() {
+        val main=levels.filter { it.id in 1..30 }
+        assertEquals("Heart",main[0].shape)
+        assertEquals("Triangle",main[1].shape)
+        assertTrue(main.last().ids.size>=120)
+        for (b in main) {
+            assertTrue(b.ids.size>=25)
+            assertTrue(b.ids.count { b.blocker(it,b.ids)==null } <= b.ids.size/6)
+            var waves=0
+            var active=b.ids
+            while(active.isNotEmpty()) {
+                active=active.filter { b.blocker(it,active)!=null }.toSet()
+                waves++
+            }
+            assertTrue(waves>=9)
+        }
+        for(b in levels) assertTrue(b.grid.containsAll(b.arrows.flatMap { it.cells }))
+    }
+
+    @Test fun bonusBoardsDoNotUnlockChallengeLevels() {
+        for(id in listOf(101,201)){
+            val clear=Game(levels,current=id).withAttempt(Attempt(emptySet()))
+            assertTrue(id in clear.completed)
+            assertEquals(1,clear.unlocked)
+        }
+        val b=levels.first { it.kids }
+        val blocked=b.ids.first { b.blocker(it,b.ids)!=null }
+        val attempt=Attempt(b.ids)
+        assertEquals(attempt,attempt.tap(b,blocked))
+        for(last in listOf(30,112,208)) assertNull(levels.first { it.id==last }.nextId)
+    }
+
+    @Test fun upgradesKeepCompletionButDiscardObsoletePaths() {
+        val v1=preferencesOf(intPreferencesKey("current") to 3,
+            stringSetPreferencesKey("completed") to setOf("1","2"),
+            stringPreferencesKey("level_3") to "1:1:ABC",
+            stringPreferencesKey("options") to "00101")
+        val updated=restore(levels,v1)
+        assertEquals(3,updated.unlocked)
+        assertEquals(updated.board.ids,updated.attempt.active)
+        assertFalse(updated.options.sound)
+        val v2=preferencesOf(intPreferencesKey("current") to 30,
+            stringPreferencesKey("v2_level_30") to "2:1:Z,b,105")
+        assertEquals(setOf("Z","b","105"),restore(levels,v2).attempt.active)
+    }
+
+    @Test fun finalBoardZoomBoundsAndReset() {
+        val camera=Camera()
+        val level=levels.first { it.id==30 }
+        val viewport=androidx.compose.ui.unit.IntSize(1080,1440)
+        camera.resize(viewport,level,1080f/(level.width+.9f))
+        val zero=androidx.compose.ui.geometry.Offset.Zero
+        camera.gesture(10f,zero,androidx.compose.ui.geometry.Offset(-8000f,8000f))
+        assertEquals(5f,camera.zoom)
+        assertTrue(camera.pan.x in -2200f..-1900f)
+        assertTrue(camera.pan.y in 1300f..1700f)
+        camera.gesture(.1f,zero,zero)
+        assertEquals(1f,camera.zoom)
+        assertEquals(zero,camera.pan)
+    }
+
+    @Test fun invalidLayoutsAreRejected() {
+        fun arrow(name:String,x:Int,y:Int,u:Int,v:Int)=Arrow(name,listOf(Cell(x,y),Cell(u,v)))
+        val right=arrow("A",0,1,1,1)
+        for (other in listOf(arrow("B",3,1,2,1),arrow("B",1,0,1,2),arrow("B",4,0,4,2))) {
+            assertThrows(IllegalArgumentException::class.java) { Puzzle(0,4,4,"Test",listOf(right,other)) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { arrow("X",0,0,1,1) }
+    }
+}
