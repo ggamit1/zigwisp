@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private val model: GameModel by viewModels()
@@ -28,11 +29,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme=lightColorScheme(primary=Blue,background=Paper,
-                surface=Paper,onSurface=Ink,onBackground=Ink)) {
+            val state by model.state.collectAsState()
+            val game=state
+            val dark=game?.options?.dark ?: isSystemInDarkTheme()
+            val view=LocalView.current
+            SideEffect {
+                val bars=WindowCompat.getInsetsController(window,view)
+                bars.isAppearanceLightStatusBars=!dark
+                bars.isAppearanceLightNavigationBars=!dark
+            }
+            MaterialTheme(colorScheme=if(dark) NightColors else DayColors) {
                 Box(Modifier.fillMaxSize().background(Paper).safeDrawingPadding(),contentAlignment=Alignment.Center) {
-                    val state by model.state.collectAsState()
-                    val game=state
                     if(game==null) {
                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
                             ZigwispBadge(92.dp)
@@ -61,12 +68,13 @@ enum class Panel { HOME, PLAY, LEVELS, SETTINGS, EDITOR, RESET }
 
 @Composable
 private fun GameScreen(game: Game, model: GameModel) {
-    var panel by rememberSaveable { mutableStateOf(if(game.draft==null) Panel.HOME else Panel.PLAY) }
-    var mode by rememberSaveable { mutableStateOf(game.board.mode ?: Mode.BEGINNER) }
+    var panel by rememberSaveable { mutableStateOf(if(game.draft!=null || game.lesson!=null) Panel.PLAY else Panel.HOME) }
+    var mode by rememberSaveable { mutableStateOf(game.board.mode ?: Mode.CHALLENGE) }
     var homeSettings by rememberSaveable { mutableStateOf(false) }
     val board=game.board
     val turn=game.attempt
     val options=game.options
+    val lesson=game.lesson
     var replay by remember { mutableIntStateOf(0) }
     val camera=remember(board,replay) { Camera() }
     val scope=rememberCoroutineScope()
@@ -90,9 +98,10 @@ private fun GameScreen(game: Game, model: GameModel) {
             motions.remove(id)
         }
     }
-    LaunchedEffect(hint,options.reduced) {
+    val focus=lesson?.arrow ?: hint
+    LaunchedEffect(focus,options.reduced) {
         pulse.snapTo(0f)
-        if (hint!=null && !options.reduced) repeat(4) {
+        if (focus!=null && !options.reduced) repeat(4) {
             pulse.animateTo(1f,tween(450));pulse.animateTo(0f,tween(450))
         }
     }
@@ -100,7 +109,10 @@ private fun GameScreen(game: Game, model: GameModel) {
     fun leave() {
         motions.clear()
         hint=null
-        if (game.draft!=null) {
+        if (lesson!=null) {
+            model.skipTutorial()
+            panel=Panel.HOME
+        } else if (game.draft!=null) {
             model.preview(null)
             panel=Panel.EDITOR
         } else panel=if(board.id<0) Panel.HOME else Panel.LEVELS
@@ -122,6 +134,8 @@ private fun GameScreen(game: Game, model: GameModel) {
         val live=model.state.value ?: return
         val attempt=live.attempt
         if (live.board!=board || id in motions || attempt.over || panel!=Panel.PLAY || id !in attempt.active) return
+        val guide=live.lesson
+        if(guide!=null && guide.arrow!=id) return
         val obstacle=board.blocker(id,attempt.active)
         motions[id]=Motion(obstacle?.first)
         if (hint==id) hint=null
@@ -134,29 +148,33 @@ private fun GameScreen(game: Game, model: GameModel) {
             HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.VIRTUAL_KEY)
         model.tap(id)
     }
+    fun closeLevels() {
+        if(mode==Mode.SHAPES) mode=Mode.CHALLENGE else panel=Panel.HOME
+    }
     BackHandler(panel!=Panel.HOME) {
         when (panel) {
             Panel.PLAY -> leave()
-            Panel.LEVELS -> panel=Panel.HOME
+            Panel.LEVELS -> closeLevels()
             Panel.EDITOR -> panel=Panel.LEVELS
             else -> panel=Panel.PLAY
         }
     }
 
     if (panel==Panel.HOME) {
-        Home(game,::start,{ mode=it; panel=Panel.LEVELS },{homeSettings=true})
+        Home(game,::start,{ mode=it; panel=Panel.LEVELS },
+            {model.settings(options.copy(dark=!options.dark))},{homeSettings=true})
         if(homeSettings) Settings(options,model::settings,{homeSettings=false},null,null)
         return
     }
     if (panel==Panel.LEVELS) {
-        Levels(game,mode,::start,{ panel=Panel.EDITOR },{panel=Panel.HOME})
+        key(mode) { Levels(game,mode,::start,{ panel=Panel.EDITOR },{mode=Mode.SHAPES},::closeLevels) }
         return
     }
     if (panel==Panel.EDITOR) {
         Editor({panel=Panel.LEVELS}) { puzzle -> model.preview(puzzle);panel=Panel.PLAY }
         return
     }
-    if (panel==Panel.PLAY && !turn.over) {
+    if (panel==Panel.PLAY && !turn.over && lesson!=Lesson.EXIT) {
         LifecycleResumeEffect(board,replay) {
             model.timing(board,true)
             onPauseOrDispose { model.timing(board,false) }
@@ -186,15 +204,16 @@ private fun GameScreen(game: Game, model: GameModel) {
             Spacer(Modifier.height(if(compact) 0.dp else 12.dp))
             // Scope gesture coroutines and remembered callbacks to a single puzzle.
             key(board,replay) {
-                Board(board,turn,options,motions,camera,hint,{pulse.value},{ id -> tap(id) },
+                Board(board,turn,options,motions,camera,focus,{pulse.value},{ id -> tap(id) },
                     Modifier.fillMaxWidth().weight(1f))
             }
-            if(!compact || message.isNotEmpty()) Box(Modifier.height(if(compact) 23.dp else 42.dp),
+            if(lesson!=null) TutorialCard(lesson,compact,model::skipTutorial)
+            else if(!compact || message.isNotEmpty()) Box(Modifier.height(if(compact) 23.dp else 42.dp),
                 contentAlignment=Alignment.Center) {
                 Text(message,color=if(blocked) Red else Slate,
                     textAlign=TextAlign.Center,fontSize=14.sp)
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(if(this@BoxWithConstraints.maxWidth<365.dp) 9.dp else 22.dp)) {
+            if(lesson==null) Row(horizontalArrangement=Arrangement.spacedBy(if(this@BoxWithConstraints.maxWidth<365.dp) 9.dp else 22.dp)) {
                 Action("Hint",compact,turn.hints>0 && !turn.over && hint==null,if(board.kids) -1 else turn.hints) {
                     camera.adjust(1f,scope,options.reduced)
                     hint=board.hint(turn.active)
@@ -216,12 +235,13 @@ private fun GameScreen(game: Game, model: GameModel) {
                 Prompt("Out of hearts","Try again with three fresh hearts.","Try again",::reset,
                     when { board.id==0 -> "Editor"; board.id<0 -> "Home"; else -> "Levels" },::leave)
             } else {
-                val next=if(board.id==-4) game.resume(Mode.BEGINNER) else board.nextId
+                val next=if(board.id==-4) game.resume(Mode.CHALLENGE) else board.nextId
                 val body=when {
                     board.id==0 -> "Your puzzle works! Return to the editor to refine it."
-                    board.id==30 -> "All 30 challenge levels cleared!"
-                    board.id==-4 -> "Practice complete! Ready for Beginner?"
-                    board.id==310 || board.id==320 -> "All 10 ${board.difficulty} levels cleared!"
+                    board.id==30 && Mode.CHALLENGE.ids.all { it in game.completed } -> "All 50 challenge levels cleared!"
+                    board.id==-4 -> "Practice complete! Ready for Challenge?"
+                    board.id==310 -> "Level 10 complete! Next up is Medium."
+                    board.id==320 -> "Level 20 complete! Next up is Hard."
                     board.id<0 -> "You found every open exit!"
                     board.kids -> "You cleared the ${board.shape.lowercase()}!  ★"
                     board.special -> "${board.shape} cleared!  ·  ${game.completed.count { it in 201..208 }} of 8 shapes"
@@ -231,7 +251,7 @@ private fun GameScreen(game: Game, model: GameModel) {
                 val primary=when {
                     board.id==0 -> "Edit puzzle"
                     next==null -> "All levels"
-                    board.id==-4 -> "Play Beginner"
+                    board.id==-4 -> "Play Challenge"
                     board.kids || board.special -> "Next shape"
                     else -> "Next level"
                 }

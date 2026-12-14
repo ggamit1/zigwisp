@@ -20,7 +20,8 @@ val Pink=Color(0xFFEC407A)
 val Sun=Color(0xFFFFB41D)
 val Teal=Color(0xFF04AEA0)
 val Violet=Color(0xFF8253E8)
-val palette=listOf(Pink,Blue,Teal,Violet,Color(0xFFF47926),Color(0xFF00A3DC),Color(0xFF8C4EDA))
+val nightPalette=listOf(Color(0xFFFF76AA),Color(0xFF75BBFF),Color(0xFF4CE3CD),Color(0xFFB296FF),Sun,Color(0xFF56D9FF))
+val palette=listOf(Pink,Ocean,Teal,Violet,Color(0xFFF47926),Color(0xFF00A3DC),Color(0xFF8C4EDA))
 
 private val confettiColors=palette+Sun
 
@@ -47,10 +48,10 @@ fun StarBadge(tint:Color, side:Dp, smile:Boolean=false) {
             drawPath(star,tint,style=Stroke(radius*.19f,join=StrokeJoin.Round))
             if(smile) {
                 for(x in listOf(-.23f,.23f)) {
-                    drawCircle(Ink,.064f*radius,Offset(x*radius,-.02f*radius))
+                    drawCircle(Navy,.064f*radius,Offset(x*radius,-.02f*radius))
                     drawCircle(Pink.copy(alpha=.55f),radius*.067f,Offset(x*1.48f*radius,.125f*radius))
                 }
-                drawArc(Ink,18f,144f,false,Offset(-radius*.135f,.04f*radius),Size(radius*.27f,radius*.23f),
+                drawArc(Navy,18f,144f,false,Offset(-radius*.135f,.04f*radius),Size(radius*.27f,radius*.23f),
                     style=Stroke(radius*.052f,cap=StrokeCap.Round))
             }
         }
@@ -126,7 +127,7 @@ fun Celebration(board:Puzzle, elapsedMs:Long, body:String, primary:String, advan
                     }
                     Spacer(Modifier.height(20.dp))
                     Button(onClick=advance,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
-                        colors=ButtonDefaults.buttonColors(containerColor=if(board.kids) Violet else Blue)) {
+                        colors=ButtonDefaults.buttonColors(containerColor=if(board.kids) Violet else Blue,contentColor=if(board.kids) Color.White else MaterialTheme.colorScheme.onPrimary)) {
                         Text(primary,fontWeight=FontWeight.Bold,fontSize=17.sp)
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {

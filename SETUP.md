@@ -1,6 +1,6 @@
 # Set up Zigwisp
 
-Use this guide to build Zigwisp 2.3 from source and run it on an Android phone or emulator. If you already have a debug APK, skip to [Install and check the game](#install-and-check-the-game).
+Use this guide to build Zigwisp 2.4 from source and run it on an Android phone or emulator. If you already have a debug APK, skip to [Install and check the game](#install-and-check-the-game).
 
 ## Get the source
 
@@ -65,10 +65,11 @@ adb shell am start -n com.advika.arrowpuzzle/.MainActivity
 
 If multiple devices appear, add `-s SERIAL` immediately after `adb` in the install and launch commands. Replace `SERIAL` with the target device ID.
 
-1. Open **Beginner → Level 1**. You should see three arrows and the timer.
+1. A fresh install opens the tutorial on Challenge Level 1. Try **Skip tutorial** to play normally. Returning players can open **Challenge → Beginner → Level 1**.
 2. Open Settings, wait a few seconds and return. The timer should resume from where it paused.
 3. Clear the rightmost upward arrow, the top horizontal arrow and the remaining bent arrow. Check the finish time and three hearts.
 4. Start Level 2, clear a path and return to Home. **Continue** should restore the remaining paths and elapsed time.
+5. Switch to dark mode using the moon on Home. Relaunch the game, check that the theme persists and tap the sun to return to light mode.
 
 ## Common issues
 
@@ -77,6 +78,6 @@ If multiple devices appear, add `-s SERIAL` immediately after `adb` in the insta
 | SDK location missing | Check `ANDROID_HOME` or the `sdk.dir` entry in the local, untracked `local.properties` file. |
 | Gradle cannot resolve a dependency offline | Run the build again with network access and omit `--offline`. |
 | Android rejects an update due to a signing conflict | Use an APK signed with the same key as the installed copy. Uninstalling the existing game erases local progress. Use a separate emulator to test a different signature. |
-| Level editor is missing | Open a mode’s level list in the debug build. The release build omits the editor. |
+| Level editor is missing | Scroll to the bottom of Challenge in the debug build. The release build omits the editor. |
 
 For distribution, use a signed release build and increment `versionCode` in [app/build.gradle.kts](app/build.gradle.kts). Keep signing keys and credentials outside the repository.

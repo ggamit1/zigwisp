@@ -48,11 +48,13 @@ data class Arrow(val id: String, val points: List<Cell>) {
     }
 }
 
-enum class Mode(val label: String, val ids: IntRange) {
-    BEGINNER("Beginner",301..310), MEDIUM("Medium",311..320),
-    CHALLENGE("Challenge",1..30), SHAPES("Shapes",201..208), KIDS("Kids",101..112);
+// Display order is independent of the stable IDs used in existing saves.
+enum class Mode(val label: String, val ids: List<Int>) {
+    CHALLENGE("Challenge",(301..320)+(1..30)),
+    SHAPES("Shapes",(201..208).toList()), KIDS("Kids",(101..112).toList());
 
-    fun number(id: Int) = id - ids.first + 1
+    fun number(id: Int) = ids.indexOf(id)+1
+    fun next(id: Int) = ids.getOrNull(number(id))
 }
 
 class Puzzle(val id: Int, val width: Int, val height: Int, val difficulty: String, val arrows: List<Arrow>,
@@ -69,7 +71,7 @@ class Puzzle(val id: Int, val width: Int, val height: Int, val difficulty: Strin
         else -> "Level $number"
     }
     val nextId get() = when {
-        mode!=null && id<mode.ids.last -> id+1
+        mode!=null -> mode.next(id)
         id in -3..-1 -> id-1
         else -> null
     }

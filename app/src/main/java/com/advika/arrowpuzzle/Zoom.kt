@@ -55,8 +55,8 @@ import kotlinx.coroutines.*
 @Composable fun ZoomControls(camera:Camera, reduced:Boolean, compact:Boolean) {
     val scope=rememberCoroutineScope()
     Column(horizontalAlignment=Alignment.CenterHorizontally) {
-        Row(Modifier.height(if(compact) 48.dp else 58.dp).background(Color.White,RoundedCornerShape(50))
-            .border(1.dp,Color(0xFFDBE7FB),RoundedCornerShape(50)),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.height(if(compact) 48.dp else 58.dp).background(CardColor,RoundedCornerShape(50))
+            .border(1.dp,Outline,RoundedCornerShape(50)),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick={camera.adjust(camera.zoom-.5f,scope,reduced)},enabled=camera.zoom>1.001f,
                 modifier=Modifier.semantics {contentDescription="Zoom out"}) {
                 Text("−",fontSize=26.sp,color=if(camera.zoom>1.001f) Blue else Color(0xFFB6C5DE))

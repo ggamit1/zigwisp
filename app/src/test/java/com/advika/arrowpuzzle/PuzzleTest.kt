@@ -36,18 +36,26 @@ class PuzzleTest {
         }
     }
 
-    @Test fun learningTracksIncreaseGraduallyAndEndSeparately() {
+    @Test fun challengeRunsInDisplayOrderWithStableSaveIds() {
         assertEquals(levels.size,levels.map { it.id }.distinct().size)
-        for (mode in listOf(Mode.BEGINNER,Mode.MEDIUM)) {
-            val track=levels.filter { it.mode==mode }
-            assertEquals(mode.ids.toList(),track.map { it.id })
-            assertEquals(10,track.size)
-            var lastDepth=0
-            for ((index,level) in track.withIndex()) {
-                assertEquals("Level ${index+1}",level.title)
-                assertEquals(mode.label,level.difficulty)
-                assertEquals(index+(if(mode==Mode.BEGINNER) 3 else 13),level.ids.size)
-                assertEquals(track.getOrNull(index+1)?.id,level.nextId)
+        val mode=Mode.CHALLENGE
+        val track=mode.ids.map { id -> levels.single { it.id==id } }
+        assertEquals(50,track.size)
+        val chapters=listOf("Beginner","Medium","Hard","Expert","Master")
+        var game=Game(levels)
+        var lastDepth=0
+        for ((index,level) in track.withIndex()) {
+            assertEquals(mode,level.mode)
+            assertEquals("Level ${index+1}",level.title)
+            assertEquals(chapters[index/10],level.difficulty)
+            assertEquals(track.getOrNull(index+1)?.id,level.nextId)
+            assertEquals(level.id,game.unlocked(mode))
+            assertTrue(game.canPlay(level.id))
+            level.nextId?.let { assertFalse(game.canPlay(it)) }
+            game=game.copy(current=level.id).withAttempt(Attempt(emptySet()))
+            level.nextId?.let { assertEquals(it,game.homeLevel) }
+            if(index<20) {
+                assertEquals(index+3,level.ids.size)
                 var active=level.ids
                 var depth=0
                 while(active.isNotEmpty()) {
@@ -58,28 +66,48 @@ class PuzzleTest {
                 lastDepth=depth
             }
         }
+        assertEquals(50,game.completed.size)
     }
 
-    @Test fun newPlayersStartOnBeginnerAndModesResumeIndependently() {
-        val fresh=restore(levels,emptyPreferences())
-        assertEquals(301,fresh.homeLevel)
-        val cleared=fresh.withAttempt(Attempt(emptySet()))
-        assertEquals(302,cleared.homeLevel)
-        assertEquals(302,cleared.unlocked(Mode.BEGINNER))
-        assertEquals(311,cleared.unlocked(Mode.MEDIUM))
-        assertEquals(1,cleared.unlocked(Mode.CHALLENGE))
+    @Test fun tutorialMovesAreSafeAndSkippingPersists() {
+        var game=restore(levels,emptyPreferences())
+        assertEquals(301,game.homeLevel)
+        for (step in Lesson.entries) {
+            assertEquals(step,game.lesson)
+            val turn=game.attempt.tap(game.board,step.arrow)
+            assertEquals(3,turn.hearts)
+            game=game.withAttempt(turn)
+        }
+        assertNull(game.lesson)
+        assertFalse(game.tutorial)
+        assertTrue(game.attempt.won)
+        assertEquals(302,game.homeLevel)
+        val skipped=restore(levels,preferencesOf(booleanPreferencesKey("tutorial_pending") to false,
+            booleanPreferencesKey("dark_mode") to true))
+        assertNull(skipped.lesson)
+        assertTrue(skipped.options.dark)
+        val partial=restore(levels,preferencesOf(booleanPreferencesKey("tutorial_pending") to true,
+            stringPreferencesKey("v2_level_301") to "3:2:A,B"))
+        assertEquals(Lesson.BLOCKER,partial.lesson)
+    }
+
+    @Test fun upgradesKeepAccessToExistingChallengeAndMediumProgress() {
         val saved=preferencesOf(intPreferencesKey("current") to 312,
             stringSetPreferencesKey("completed") to setOf("1","301","311","999"),
             stringSetPreferencesKey("perfect") to setOf("301","311"),
             stringPreferencesKey("v2_level_312") to "2:1:A,B")
         val restored=restore(levels,saved)
+        assertFalse(restored.tutorial)
         assertEquals(312,restored.homeLevel)
+        assertEquals("Level 12",restored.board.title)
         assertEquals(Attempt(setOf("A","B"),2,1),restored.attempt)
         assertEquals(setOf(301,311),restored.perfect)
         assertEquals(setOf(1,301,311),restored.completed)
-        assertEquals(302,restored.resume(Mode.BEGINNER))
-        assertEquals(2,restored.resume(Mode.CHALLENGE))
+        assertTrue(restored.canPlay(302))
+        assertTrue(restored.canPlay(2))
+        assertFalse(restored.canPlay(3))
         assertEquals(313,restored.withAttempt(Attempt(emptySet())).homeLevel)
+        assertEquals(312,restored.copy(current=101).resume(Mode.CHALLENGE))
     }
 
     @Test fun touchPaddingRespectsNearbyPathsAndZoom() {
@@ -175,7 +203,7 @@ class PuzzleTest {
         for(id in listOf(101,201)){
             val clear=Game(levels,current=id).withAttempt(Attempt(emptySet()))
             assertTrue(id in clear.completed)
-            assertEquals(1,clear.unlocked(Mode.CHALLENGE))
+            assertEquals(301,clear.unlocked(Mode.CHALLENGE))
         }
         val b=levels.first { it.kids }
         val blocked=b.ids.first { b.blocker(it,b.ids)!=null }

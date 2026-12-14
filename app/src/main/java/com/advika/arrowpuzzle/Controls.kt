@@ -39,6 +39,22 @@ fun Glyph(icon: String, tint: Color=Blue, size: Dp=26.dp) {
                     drawPath(p,tint,style=outline)
                     line(9.5f,19f,14.5f,19f);line(11f,22f,13f,22f)
                 }
+                "Sun" -> {
+                    drawCircle(tint,4.5f,Offset(12f,12f),style=outline)
+                    repeat(8) { i ->
+                        val angle=i*PI/4
+                        val x=cos(angle).toFloat()
+                        val y=sin(angle).toFloat()
+                        line(12+8*x,12+8*y,12+11*x,12+11*y)
+                    }
+                }
+                "Moon" -> {
+                    p.moveTo(20.8f,14.5f)
+                    p.cubicTo(17f,25f,1f,21.5f,3.1f,10f)
+                    p.cubicTo(3.7f,6.4f,6.6f,3.7f,10f,3f)
+                    p.cubicTo(6f,11f,13f,18f,20.8f,14.5f)
+                    drawPath(p,tint,style=outline)
+                }
                 "Clock" -> {
                     drawCircle(tint,9.5f,Offset(12f,12f),style=outline)
                     line(12f,6.5f,12f,12f)
@@ -135,7 +151,7 @@ fun Header(board: Puzzle, turn: Attempt, compact: Boolean, reduced:Boolean, back
             }
         } else Row(Modifier.semantics { contentDescription=if(turn.hearts==1) "1 heart left" else "${turn.hearts} hearts left" },
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            repeat(3) { Glyph("Heart",if (it<turn.hearts) Red else Color(0xFFE0E6EF),29.dp) }
+            repeat(3) { Glyph("Heart",if (it<turn.hearts) Red else Outline,29.dp) }
         }
         Text(board.difficulty,Modifier.align(Alignment.CenterEnd).background(Soft,RoundedCornerShape(12.dp))
             .padding(horizontal=13.dp,vertical=9.dp),fontWeight=FontWeight.SemiBold,fontSize=14.sp,color=Slate)
@@ -148,7 +164,7 @@ fun Action(icon:String, compact:Boolean, enabled:Boolean=true, badge:Int?=null, 
         val d=if(compact) 48.dp else 58.dp
         Box {
             Box(Modifier.size(d).shadow(5.dp,CircleShape,ambientColor=Slate,spotColor=Color(0xFF7E9AC6))
-                .background(Color.White,CircleShape).border(1.dp,Color(0xFFE0EBFF),CircleShape).clip(CircleShape)
+                .background(CardColor,CircleShape).border(1.dp,Outline,CircleShape).clip(CircleShape)
                 .clickable(enabled=enabled,role=Role.Button,onClick=action).semantics {
                     contentDescription=icon
                     stateDescription=if(badge!=null && badge<0) "Unlimited" else if(badge!=null) "$badge remaining" else if(active) "On" else "Off"
@@ -156,7 +172,7 @@ fun Action(icon:String, compact:Boolean, enabled:Boolean=true, badge:Int?=null, 
                 Glyph(icon,if (enabled && active) Blue else Color(0xFF9EACC4),if(compact) 23.dp else 28.dp)
             }
             if (badge!=null) Box(Modifier.align(Alignment.TopEnd).offset(3.dp,(-4).dp)
-                .size(25.dp).background(if(badge<0) Pink else if(badge>0) Blue else Slate,CircleShape).border(1.dp,Paper,CircleShape),
+                .size(25.dp).background(if(badge<0) Pink else if(badge>0) Ocean else Color(0xFF51617B),CircleShape).border(1.dp,Paper,CircleShape),
                 contentAlignment=Alignment.Center) {
                 Text(if(badge<0) "∞" else "$badge",fontSize=if(badge<0) 19.sp else 12.sp,fontWeight=FontWeight.Bold,color=Color.White)
             }

@@ -18,13 +18,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlin.math.*
 
-val Ink = Color(0xFF0D1942)
-val Blue = Color(0xFF2278F8)
-val Red = Color(0xFFFF3B52)
-val Paper = Color(0xFFFBFCFF)
-val Slate = Color(0xFF51617B)
-val Soft = Color(0xFFEDF2F9)
-
 class Motion(val obstruction: Cell?) {
     val progress=Animatable(0f)
 }
@@ -111,6 +104,12 @@ fun Board(
     val shape=remember(board) { silhouette(board.shape) }
     val stroke = min(pitch*(if(board.kids) .165f else if(board.width>=15) .158f else .144f),with(density){7.dp.toPx()}*camera.zoom) * if(options.contrast) 1.19f else 1f
 
+    val arrowInk=if(options.contrast) {
+        if(options.dark) Color.White else Color.Black
+    } else Ink
+    val gridColor=if(options.contrast) Slate else if(options.dark) Color(0xFF526788) else Color(0xFFCAD5E3)
+    val focusColor=if(options.dark) Color(0xFF4DA9FF) else Blue
+    val kidsColors=if(options.dark) nightPalette else palette
     Box(modifier.clipToBounds().onSizeChanged { size=it }
         .pointerInput(board,size) {
             awaitEachGesture {
@@ -151,7 +150,7 @@ fun Board(
             val theme=when(board.shape) {
                 "Heart" -> Pink
                 "Tree" -> Teal
-                "Triangle" -> Blue
+                "Triangle" -> focusColor
                 else -> Violet
             }
             if(shape!=null) {
@@ -167,8 +166,7 @@ fun Board(
                 if (shaped && shape==null) drawRoundRect(theme.copy(alpha=.061f*intro),
                     point-Offset(pitch*.5f,pitch*.5f),androidx.compose.ui.geometry.Size(pitch,pitch),
                     androidx.compose.ui.geometry.CornerRadius(pitch*.2f))
-                if(options.dots) drawCircle((if(options.contrast) Slate else if(shaped)
-                    theme.copy(alpha=.32f) else Color(0xFFCAD5E3)),stroke*.43f*intro,point)
+                if(options.dots) drawCircle((if(shaped && !options.contrast) theme.copy(alpha=.42f) else gridColor),stroke*.43f*intro,point)
             }
             for ((index,a) in board.arrows.withIndex()) {
                 val motion=motions[a.id]
@@ -179,12 +177,11 @@ fun Board(
                 val focused=hint==a.id && !moving
                 var color=when {
                     blocked -> Red
-                    focused -> Blue
-                    pressed==a.id -> if(board.kids) Sun else Blue
-                    moving && !board.kids -> Blue
-                    board.kids -> palette[index%palette.size]
-                    options.contrast -> Color.Black
-                    else -> Ink
+                    focused -> focusColor
+                    pressed==a.id -> if(board.kids) Sun else focusColor
+                    moving && !board.kids -> focusColor
+                    board.kids -> kidsColors[index%kidsColors.size]
+                    else -> arrowInk
                 }
                 val head=origin+a.head.vector()*pitch
                 val dir=a.direction.vector()
@@ -207,7 +204,7 @@ fun Board(
                         }
                         line.lineTo(point.x,point.y)
                         drawPath(line,color,style=Stroke(stroke,cap=StrokeCap.Round,join=StrokeJoin.Round))
-                        drawCircle(if(board.kids) Sun else Blue,stroke*.95f,point)
+                        drawCircle(if(board.kids) Sun else focusColor,stroke*.95f,point)
                         if(reveal<.62f) continue
                         color=color.copy(alpha=(reveal-.62f)/.38f)
                     }
@@ -241,8 +238,8 @@ fun Board(
                 }
                 if (focused) {
                     val glow=pulse()
-                    drawCircle(Blue.copy(alpha=.13f),stroke*(2.7f+.65f*glow),head)
-                    drawCircle(Blue.copy(alpha=.65f),stroke*(2.7f+.65f*glow),head,style=Stroke(stroke*.34f))
+                    drawCircle(focusColor.copy(alpha=.13f),stroke*(2.7f+.65f*glow),head)
+                    drawCircle(focusColor.copy(alpha=.65f),stroke*(2.7f+.65f*glow),head,style=Stroke(stroke*.34f))
                 }
                 if (pressed==a.id || focused) drawArrow(a,origin,pitch,color.copy(alpha=.19f),0f,stroke*1.85f,line,triangle)
                 drawArrow(a,origin+shift,pitch,color,travel,stroke,line,triangle)

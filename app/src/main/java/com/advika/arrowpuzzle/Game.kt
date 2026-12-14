@@ -22,43 +22,48 @@ private val Context.storage by preferencesDataStore(
 
 data class Options(
     val dots: Boolean = true, val sound: Boolean = true, val haptics: Boolean = true,
-    val reduced: Boolean = false, val contrast: Boolean = false
+    val reduced: Boolean = false, val contrast: Boolean = false, val dark: Boolean = false
 )
 
 data class Game(
     val levels: List<Puzzle>,
-    val current: Int = Mode.BEGINNER.ids.first,
+    val current: Int = Mode.CHALLENGE.ids.first(),
     val attempts: Map<Int,Attempt> = emptyMap(),
     val completed: Set<Int> = emptySet(),
     val perfect: Set<Int> = emptySet(),
     val options: Options = Options(),
-    val draft: Puzzle? = null
+    val draft: Puzzle? = null,
+    val tutorial: Boolean = false
 ) {
     val board get() = draft ?: levels.first { it.id == current }
     val attempt get() = attempts[board.id] ?: Attempt(board.ids)
     fun unlocked(mode: Mode): Int {
-        if (mode==Mode.KIDS || mode==Mode.SHAPES) return mode.ids.last
-        val highest = completed.filter { it in mode.ids }.maxOrNull()
-        return if (highest==null) mode.ids.first else minOf(highest+1,mode.ids.last)
+        if (mode!=Mode.CHALLENGE) return mode.ids.last()
+        // Players upgrading from separate tracks can still open their furthest attempt.
+        val cleared=mode.ids.indexOfLast { it in completed }
+        val reached=mode.ids.indexOfLast { it in attempts || it==current }
+        return mode.ids[maxOf(cleared+1,reached).coerceAtMost(mode.ids.lastIndex)]
     }
+    fun canPlay(id: Int) = id !in Mode.CHALLENGE.ids ||
+        Mode.CHALLENGE.number(id)<=Mode.CHALLENGE.number(unlocked(Mode.CHALLENGE))
+
     fun resume(mode: Mode): Int {
-        val limit=unlocked(mode)
-        if (current in mode.ids && current<=limit) {
-            val previous = attempts[current]
-            if (previous?.won!=true) return current
-            if (current<limit) return current+1
+        if (current in mode.ids) {
+            if (attempts[current]?.won!=true) return current
+            mode.next(current)?.let { return it }
         }
-        return mode.ids.lastOrNull { it<=limit && attempts[it]?.over==false }
-            ?: mode.ids.firstOrNull { it !in completed && it<=limit } ?: mode.ids.first
+        return mode.ids.lastOrNull { attempts[it]?.over==false }
+            ?: mode.ids.firstOrNull { it !in completed && canPlay(it) } ?: mode.ids.first()
     }
     val homeLevel get() = board.mode?.let { resume(it) }
-        ?: if (attempt.won) board.nextId ?: resume(Mode.BEGINNER) else current
+        ?: if (attempt.won) board.nextId ?: resume(Mode.CHALLENGE) else current
 
     fun withAttempt(value: Attempt): Game {
         val id = board.id
         val clear = id>0 && value.won
         return copy(
             attempts=attempts+(id to value),
+            tutorial=tutorial && !value.over,
             completed=if (clear) completed+id else completed,
             perfect=if (clear && value.hearts==3) perfect+id else perfect
         )
@@ -68,6 +73,8 @@ data class Game(
 private val currentKey = intPreferencesKey("current")
 private val finishedKey = stringSetPreferencesKey("completed")
 private val perfectKey = stringSetPreferencesKey("perfect")
+private val darkKey = booleanPreferencesKey("dark_mode")
+private val tutorialKey = booleanPreferencesKey("tutorial_pending")
 private val optionsKey = stringPreferencesKey("options")
 private fun key(id:Int) = stringPreferencesKey("v2_level_$id")
 
@@ -89,8 +96,10 @@ internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
     }.toMap()
     val o = values[optionsKey].orEmpty()
     val options = if (o.length==5) Options(o[0]=='1',o[1]=='1',o[2]=='1',o[3]=='1',o[4]=='1') else Options()
-    val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: Mode.BEGINNER.ids.first
-    return Game(levels,id,attempts,ids(finishedKey),ids(perfectKey),options)
+    val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: Mode.CHALLENGE.ids.first()
+    val tutorial=(values[tutorialKey] ?: values.asMap().isEmpty()) && id==Mode.CHALLENGE.ids.first()
+    return Game(levels,id,attempts,ids(finishedKey),ids(perfectKey),
+        options.copy(dark=values[darkKey] ?: false),tutorial=tutorial)
 }
 
 class GameModel(app: Application): AndroidViewModel(app) {
@@ -118,6 +127,8 @@ class GameModel(app: Application): AndroidViewModel(app) {
             try {
                 store.edit { prefs ->
                     prefs[currentKey] = fresh.current
+                    prefs[darkKey] = fresh.options.dark
+                    prefs[tutorialKey] = fresh.tutorial
                     prefs[finishedKey] = fresh.completed.map(Int::toString).toSet()
                     prefs[perfectKey] = fresh.perfect.map(Int::toString).toSet()
                     with(fresh.options) {
@@ -135,6 +146,7 @@ class GameModel(app: Application): AndroidViewModel(app) {
         }
     }
 
+    fun skipTutorial() = change { it.copy(tutorial=false) }
     fun settings(options: Options) = change { it.copy(options=options) }
     fun timing(board: Puzzle, running: Boolean) = change { game ->
         val turn=game.attempt
@@ -154,9 +166,9 @@ class GameModel(app: Application): AndroidViewModel(app) {
     fun restart() = change { it.withAttempt(Attempt(it.board.ids)) }
     fun choose(id: Int) = change { game ->
         val level = game.levels.firstOrNull { it.id==id } ?: return@change game
-        if (level.mode!=null && id > game.unlocked(level.mode)) game
+        if (!game.canPlay(level.id)) game
         else {
-            val next = game.copy(current=id,draft=null)
+            val next = game.copy(current=id,draft=null,tutorial=false)
             if (next.attempt.over) next.withAttempt(Attempt(next.board.ids)) else next
         }
     }

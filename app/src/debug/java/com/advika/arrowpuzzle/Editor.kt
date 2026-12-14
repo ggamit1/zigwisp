@@ -118,6 +118,9 @@ private data class Draft(val w:Int=8,val h:Int=10,val lines:List<List<Cell>> = e
             TextButton(enabled=unlocked && draft.w<16,onClick={update(Draft(draft.w+1,draft.h+1))}) {Text("Larger")}
         }
         Text(message,color=Slate,fontSize=14.sp)
+        val dotColor=Slate
+        val pathColor=Ink
+        val penColor=Blue
         Canvas(Modifier.fillMaxWidth().weight(1f).onSizeChanged {size=it}.pointerInput(draft,size) {
             detectTapGestures { pos ->
                 val p=(pos-origin)/spacing
@@ -127,11 +130,11 @@ private data class Draft(val w:Int=8,val h:Int=10,val lines:List<List<Cell>> = e
         }) {
             if(spacing<=0) return@Canvas
             for(x in 0 until draft.w) for(y in 0 until draft.h)
-                drawCircle(Slate,spacing*.064f,origin+Offset(x*spacing,y*spacing))
+                drawCircle(dotColor,spacing*.064f,origin+Offset(x*spacing,y*spacing))
             val line=Path();val triangle=Path()
-            draft.arrows().forEach { drawArrow(it,origin,spacing,Ink,0f,spacing*.14f,line,triangle) }
-            if(draft.pen.size==1) with(draft.pen.first()) {drawCircle(Blue,spacing*.17f,origin+Offset(x*spacing,y*spacing))}
-            if(draft.pen.size>1) drawArrow(Arrow("*",draft.pen),origin,spacing,Blue,0f,spacing*.14f,line,triangle)
+            draft.arrows().forEach { drawArrow(it,origin,spacing,pathColor,0f,spacing*.14f,line,triangle) }
+            if(draft.pen.size==1) with(draft.pen.first()) {drawCircle(penColor,spacing*.17f,origin+Offset(x*spacing,y*spacing))}
+            if(draft.pen.size>1) drawArrow(Arrow("*",draft.pen),origin,spacing,penColor,0f,spacing*.14f,line,triangle)
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
             TextButton(enabled=draft.pen.isNotEmpty() || draft.lines.isNotEmpty(),onClick={

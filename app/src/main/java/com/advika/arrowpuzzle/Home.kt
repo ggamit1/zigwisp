@@ -12,14 +12,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
-private val Mode.tint get() = when(this) {
-    Mode.BEGINNER -> Color(0xFF008C79)
-    Mode.MEDIUM -> Blue
-    Mode.CHALLENGE -> Color(0xFFF1712A)
-    Mode.SHAPES -> Pink
-    Mode.KIDS -> Violet
-}
-
 private val routes = listOf(
     Arrow("a",listOf(Cell(0,3),Cell(0,0),Cell(4,0))),
     Arrow("b",listOf(Cell(6,0),Cell(6,4),Cell(4,4),Cell(4,2),Cell(2,2))),
@@ -42,104 +34,88 @@ private fun RouteArt(modifier: Modifier) {
 }
 
 @Composable
-private fun ModeBadge(mode: Mode) {
-    Box(Modifier.size(46.dp).background(mode.tint.copy(alpha=.1f),RoundedCornerShape(15.dp)),
-        contentAlignment=Alignment.Center) {
-        when(mode) {
-            Mode.KIDS -> StarBadge(Violet,29.dp,true)
-            Mode.SHAPES -> Glyph("Heart",Pink,26.dp)
-            else -> Canvas(Modifier.size(30.dp)) {
-                val unit=size.width/10
-                val arrows=when(mode) {
-                    Mode.BEGINNER -> listOf(Arrow("a",listOf(Cell(2,8),Cell(2,3),Cell(8,3))))
-                    Mode.MEDIUM -> listOf(routes[0],routes[3])
-                    else -> listOf(routes[0],routes[1],routes[3])
-                }
-                val origin=if(mode==Mode.BEGINNER) Offset.Zero else Offset(2*unit,2*unit)
-                for(a in arrows) drawArrow(a,origin,unit,mode.tint,0f,unit*.78f,Path(),Path())
+private fun ModeCard(game: Game, mode: Mode, open: ()->Unit) {
+    val kids=mode==Mode.KIDS
+    val tint=if(kids) (if(game.options.dark) Color(0xFFBC99FF) else Violet) else Color(0xFFFF893E)
+    val count=game.completed.count { it in mode.ids }
+    val total=mode.ids.size
+    Surface(onClick=open,color=CardColor,shape=RoundedCornerShape(24.dp),border=BorderStroke(1.dp,Outline)) {
+        Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(66.dp).background(tint.copy(alpha=.13f),RoundedCornerShape(20.dp)),
+                contentAlignment=Alignment.Center) {
+                if(kids) StarBadge(Sun,46.dp,true)
+                else RouteArtBadge(tint)
             }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(mode.label,fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                Text("$count of $total cleared",color=Slate,fontSize=14.sp)
+                Spacer(Modifier.height(9.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).background(Soft,CircleShape)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(count.toFloat()/total).background(tint,CircleShape))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Glyph("Next",Slate,19.dp)
         }
     }
 }
 
 @Composable
-fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, settings:()->Unit) {
+private fun RouteArtBadge(tint: Color) {
+    Canvas(Modifier.size(46.dp)) {
+        val unit=size.width/10
+        val line=Path()
+        val head=Path()
+        for (i in listOf(0,1,3)) drawArrow(routes[i],Offset(2*unit,2*unit),unit,tint,0f,unit*.72f,line,head)
+    }
+}
+
+@Composable
+fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, settings:()->Unit) {
     val resume=game.homeLevel
     val level=game.levels.first { it.id==resume }
-    val label=when {
-        level.special -> "Shapes · ${level.shape}"
-        level.kids || level.id<0 -> level.title
-        else -> "${level.mode?.label} · ${level.title}"
-    }
-    val action=when {
-        game.attempts[level.id]?.won==true -> "Replay"
-        game.attempts[level.id]?.over==true -> "Try again"
-        level.id in game.attempts -> "Continue"
-        else -> "Play"
-    }
+    val label=if(level.mode==Mode.CHALLENGE) "Challenge · ${level.title}" else level.title
+    val dark=game.options.dark
     Column(Modifier.widthIn(max=540.dp).fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal=20.dp,vertical=16.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            ZigwispBadge(44.dp)
-            Spacer(Modifier.width(11.dp))
-            BrandName(30.sp)
-            Spacer(Modifier.weight(1f))
-            IconButton(settings,modifier=Modifier.background(Soft,CircleShape)
+        .padding(horizontal=20.dp,vertical=20.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.align(Alignment.TopCenter).padding(top=14.dp),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                ZigwispBadge(82.dp)
+                Spacer(Modifier.height(9.dp))
+                BrandName(37.sp)
+            }
+            IconButton(theme,modifier=Modifier.align(Alignment.TopStart).background(Soft,CircleShape).semantics {
+                contentDescription=if(dark) "Switch to light mode" else "Switch to dark mode"
+            }) { Glyph(if(dark) "Sun" else "Moon",if(dark) Sun else Ink,23.dp) }
+            IconButton(settings,modifier=Modifier.align(Alignment.TopEnd).background(Soft,CircleShape)
                 .semantics { contentDescription="Settings" }) { Glyph("Settings",Ink,23.dp) }
         }
-        Spacer(Modifier.height(20.dp))
-        Surface(onClick={start(level.id)},shape=RoundedCornerShape(26.dp),color=Blue) {
+        Spacer(Modifier.height(32.dp))
+        Surface(onClick={start(resume)},shape=RoundedCornerShape(28.dp),color=Ocean) {
             Row(Modifier.fillMaxWidth().background(Brush.linearGradient(
-                listOf(Color(0xFF144FCB),Color(0xFF277BFA),Color(0xFF358AFF))))
-                .padding(start=21.dp,end=12.dp,top=16.dp,bottom=16.dp),
+                listOf(Color(0xFF113EB4),Color(0xFF216DEE),Color(0xFF3988FA))))
+                .padding(start=21.dp,end=10.dp,top=26.dp,bottom=26.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1.55f)) {
                     Text(label,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    val n=game.attempts[level.id]?.takeUnless { it.over }?.active?.size ?: level.ids.size
-                    Text(if(n==1) "1 arrow left" else "$n arrows left",color=Color.White,fontSize=14.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Row(Modifier.background(Color.White,CircleShape).padding(horizontal=18.dp,vertical=10.dp),
+                    val n=game.attempts[resume]?.takeUnless { it.over }?.active?.size ?: level.ids.size
+                    Text(if(n==1) "1 arrow left" else "$n arrows left",color=Color.White,fontSize=15.sp)
+                    Spacer(Modifier.height(24.dp))
+                    Row(Modifier.background(Color.White,CircleShape).padding(horizontal=16.dp,vertical=12.dp),
                         verticalAlignment=Alignment.CenterVertically) {
-                        Text(action,color=Ink,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                        Text("Continue",color=Navy,fontWeight=FontWeight.Bold,fontSize=16.sp)
                         Spacer(Modifier.width(8.dp))
-                        Glyph("Next",Blue,16.dp)
+                        Glyph("Next",Ocean,16.dp)
                     }
                 }
-                RouteArt(Modifier.weight(1f).height(126.dp))
+                RouteArt(Modifier.weight(1f).height(144.dp))
             }
         }
-        Text("Choose a mode",color=Ink,fontWeight=FontWeight.Bold,fontSize=21.sp,
-            modifier=Modifier.padding(top=23.dp,bottom=12.dp))
-        for (mode in Mode.entries) {
-            val count=game.completed.count { it in mode.ids }
-            val total=mode.ids.count()
-            Surface(onClick={browse(mode)},color=Color.White,shape=RoundedCornerShape(20.dp),
-                border=BorderStroke(1.dp,Color(0xFFE1E9F6))) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    ModeBadge(mode)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Text(mode.label,Modifier.weight(1f),color=Ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                            Text("$count / $total",color=Slate,fontSize=14.sp,
-                                modifier=Modifier.clearAndSetSemantics { contentDescription="$count of $total cleared" })
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        Box(Modifier.fillMaxWidth().height(5.dp).background(Soft,CircleShape)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(count.toFloat()/total).background(mode.tint,CircleShape))
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Glyph("Next",Slate,17.dp)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        TextButton(onClick={start(-1)},modifier=Modifier.align(Alignment.CenterHorizontally)) {
-            Glyph("Hint",Blue,20.dp)
-            Spacer(Modifier.width(6.dp))
-            Text("Practice puzzles",fontSize=16.sp)
-        }
+        Spacer(Modifier.height(24.dp))
+        ModeCard(game,Mode.CHALLENGE) { browse(Mode.CHALLENGE) }
+        Spacer(Modifier.height(14.dp))
+        ModeCard(game,Mode.KIDS) { browse(Mode.KIDS) }
     }
 }

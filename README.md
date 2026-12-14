@@ -1,4 +1,4 @@
-# Zigwisp 2.3
+# Zigwisp 2.4
 
 A native Android puzzle game built with Kotlin, Jetpack Compose and Canvas. It runs offline on Android 8.0 or later. No account, ads or network access.
 
@@ -8,15 +8,16 @@ A native Android puzzle game built with Kotlin, Jetpack Compose and Canvas. It r
 
 Tap any part of a line. Its tip must have a clear route straight ahead. The tail follows the bends off the board. A blocked exit costs one of three hearts. Missed taps are free. Clear all paths to unlock the next board. Keep three hearts to earn a perfect clear.
 
-- Home opens on launch. Play or continue the suggested puzzle, choose a mode, open Settings or try four practice puzzles. From a board, go back to its level list, then back again for Home.
-- Beginner has 10 puzzles with 3–12 arrows. Medium has 10 with 13–22 arrows. Challenge has 30 levels, opening with a 28-arrow heart and ending with a 136-arrow heart. The first level in each mode is available immediately. Clearing a level unlocks the next one in that mode.
-- Shapes has eight expert silhouettes. Kids has twelve colorful boards with unlimited hints and no heart penalty. All shapes and Kids boards are open from the start.
+- On a fresh install, a three-step tutorial guides you through the first puzzle. Tap the highlighted arrow at each step, or select **Skip tutorial** to play the same board unaided. The tutorial uses no hints and ignores incorrect taps. Returning players open Home.
+- Home offers **Continue**, **Challenge** and **Kids**. Use the moon or sun button on Home or the **Dark mode** switch in Settings. The game remembers your theme.
+- Challenge has 50 levels in five chapters. Beginner covers 1–10, Medium 11–20, Hard 21–30, Expert 31–40 and Master 41–50. Clearing a level unlocks the next. Scroll to the bottom of Challenge for eight bonus Shapes and four practice puzzles.
+- Kids has twelve colorful boards with unlimited hints and no heart penalty. All Shapes and Kids boards are open from the start.
 - Tap anywhere along a path, including near its tip. The nearest active arrow responds, even during the opening reveal or while a different arrow exits. Taps equally close to two paths are ignored.
-- The clock counts active play from the moment you open a board. Settings, leaving the puzzle and putting the app in the background pause it. The last tap freezes the finish time. Replay and restart reset the clock.
+- The clock counts active play from the moment you open a board. During the tutorial it waits for the first correct tap or Skip. Settings, leaving the puzzle and putting the app in the background pause it. The last tap freezes the finish time. Replay and restart reset the clock.
 - Hint highlights a safe path and fits the board to the screen. Two hints are available per normal attempt. Kids has unlimited hints and no heart penalty.
 - Grid toggles the dots. Pinch or use + and − to zoom between 100% and 500%. Drag to move around and tap the percentage to fit the board.
 - Settings controls sound, haptics, contrast, reduced motion and restarting a level. Reduced motion skips the path reveal and confetti.
-- Installing Zigwisp 2.3 over Zigwisp 2.2, Zigwisp 2.1 or Arrow Puzzle 2.0 keeps saved games, unlocks and preferences. Upgrading directly from 1.0 keeps completed levels, unlocks and preferences. Individual boards restart because the layouts changed.
+- Updating to 2.4 preserves existing puzzle IDs, times, unlocks and preferences. Former Medium 1 is now Challenge 11 and former Challenge 1 is now Challenge 21. Upgrading directly from 1.0 keeps completed levels, unlocks and preferences. Individual boards restart because the layouts changed.
 
 ## Run and test
 
@@ -29,9 +30,9 @@ The debug APK is for local installation. For distribution, use a private release
 
 ## Design a level
 
-Choose a mode on Home, then Level editor in the debug build. Set the grid size before drawing. Tap dots to mark a tail, bends and head. Use only horizontal and vertical segments. Reverse changes the direction. Finish commits the path. Undo reopens the latest path or removes a point. The draft saves between sessions.
+Choose Challenge on Home, then Level editor in the debug build. Set the grid size before drawing. Tap dots to mark a tail, bends and head. Use only horizontal and vertical segments. Reverse changes the direction. Finish commits the path. Undo reopens the latest path or removes a point. The draft saves between sessions.
 
-Validate checks overlaps and whether all arrows can escape. Play tests the draft without changing campaign progress. Export saves a JSON array with one puzzle using the Android file picker. The exported ID of zero is reserved for playtesting. To replace a campaign board, assign its existing ID and difficulty and replace its entry in app/src/main/assets/levels.json. Run the tests after changing boards.
+Validate checks overlaps and whether all arrows can escape. Play tests the draft without changing campaign progress. Export saves a JSON array with one puzzle using the Android file picker. The exported ID of zero is reserved for playtesting. To replace a campaign board, use its existing asset ID and difficulty from the JSON file (display numbers differ from IDs) and replace its entry in app/src/main/assets/levels.json. Run the tests after changing boards.
 
 ## Project map
 
