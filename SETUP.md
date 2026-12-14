@@ -1,6 +1,6 @@
 # Set up Zigwisp
 
-Use this guide to build Zigwisp 2.5 from source and run it on an Android phone or emulator. If you already have a debug APK, skip to [Install and check the game](#install-and-check-the-game).
+Use this guide to build Zigwisp 2.7 from source and run it on an Android phone or emulator. If you already have a debug APK, skip to [Install and check the game](#install-and-check-the-game).
 
 ## Get the source
 
@@ -71,6 +71,8 @@ If multiple devices appear, add `-s SERIAL` immediately after `adb` in the insta
 4. Start Level 2, clear a path and return to Home. **Continue** should restore the remaining paths and elapsed time.
 5. Switch to dark mode using the moon on Home. Relaunch the game, check that the theme persists and tap the sun to return to light mode.
 6. Tap **Player** below the logo, change the display name, select an avatar and tap **Save**. Check that the profile persists on relaunch. Change it again and use Back to verify that unsaved edits are discarded.
+7. In Challenge, expand Hard, Expert and Master. Check for 30, 50 and 60 levels. Open **Shapes** below the Play button, try Cottage and return to Home to check that Continue restores it.
+8. Check the glass cards in both themes. In Settings, enable High contrast and verify that the waves disappear and the controls have solid backgrounds. Turn High contrast off to restore the glass effect.
 
 ## Common issues
 

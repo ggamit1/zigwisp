@@ -39,8 +39,11 @@ class MainActivity : ComponentActivity() {
                 bars.isAppearanceLightNavigationBars=!dark
             }
             MaterialTheme(colorScheme=if(dark) NightColors else DayColors) {
-                Box(Modifier.fillMaxSize().background(Paper).safeDrawingPadding(),contentAlignment=Alignment.Center) {
-                    if(game==null) {
+                val panel=if(game==null) null else rememberSaveable {
+                    mutableStateOf(if(game.draft!=null || game.lesson!=null) Panel.PLAY else Panel.HOME)
+                }
+                GlassBackdrop(game?.options ?: Options(dark=dark),panel?.value) {
+                    if(game==null || panel==null) {
                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
                             ZigwispBadge(92.dp)
                             Spacer(Modifier.height(14.dp))
@@ -49,7 +52,7 @@ class MainActivity : ComponentActivity() {
                             CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
                         }
                     }
-                    else GameScreen(game,model)
+                    else GameScreen(game,model,panel)
                 }
             }
         }
@@ -67,8 +70,8 @@ private class Sounds(app: Application) {
 enum class Panel { HOME, PROFILE, PLAY, LEVELS, SETTINGS, EDITOR, RESET }
 
 @Composable
-private fun GameScreen(game: Game, model: GameModel) {
-    var panel by rememberSaveable { mutableStateOf(if(game.draft!=null || game.lesson!=null) Panel.PLAY else Panel.HOME) }
+private fun GameScreen(game: Game, model: GameModel, panelState: MutableState<Panel>) {
+    var panel by panelState
     var mode by rememberSaveable { mutableStateOf(game.board.mode ?: Mode.CHALLENGE) }
     var homeSettings by rememberSaveable { mutableStateOf(false) }
     val board=game.board
@@ -244,15 +247,17 @@ private fun GameScreen(game: Game, model: GameModel) {
                     when { board.id==0 -> "Editor"; board.id<0 -> "Home"; else -> "Levels" },::leave)
             } else {
                 val next=if(board.id==-4) game.resume(Mode.CHALLENGE) else board.nextId
+                val nextChapter=game.levels.firstOrNull { it.id==next }?.difficulty
+                val challenge=Mode.CHALLENGE.ids
+                val shapes=Mode.SHAPES.ids
                 val body=when {
                     board.id==0 -> "Your puzzle works! Return to the editor to refine it."
-                    board.id==30 && Mode.CHALLENGE.ids.all { it in game.completed } -> "All 50 challenge levels cleared!"
                     board.id==-4 -> "Practice complete! Ready for Challenge?"
-                    board.id==310 -> "Level 10 complete! Next up is Medium."
-                    board.id==320 -> "Level 20 complete! Next up is Hard."
                     board.id<0 -> "You found every open exit!"
                     board.kids -> "You cleared the ${board.shape.lowercase()}!  ★"
-                    board.special -> "${board.shape} cleared!  ·  ${game.completed.count { it in 201..208 }} of 8 shapes"
+                    board.special -> "${board.shape} cleared!  ·  ${shapes.count { it in game.completed }} of ${shapes.size} shapes"
+                    challenge.all { it in game.completed } -> "All ${challenge.size} challenge levels cleared!"
+                    nextChapter!=null && nextChapter!=board.difficulty -> "Level ${board.number} complete! Next up is $nextChapter."
                     turn.hearts==3 -> "Perfect clear  ·  Level ${board.number}"
                     else -> "Level ${board.number} complete  ·  ${turn.hearts} of 3 hearts left"
                 }

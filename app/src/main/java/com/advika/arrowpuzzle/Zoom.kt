@@ -3,7 +3,6 @@ package com.advika.arrowpuzzle
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -55,8 +54,7 @@ import kotlinx.coroutines.*
 @Composable fun ZoomControls(camera:Camera, reduced:Boolean, compact:Boolean) {
     val scope=rememberCoroutineScope()
     Column(horizontalAlignment=Alignment.CenterHorizontally) {
-        Row(Modifier.height(if(compact) 48.dp else 58.dp).background(CardColor,RoundedCornerShape(50))
-            .border(1.dp,Outline,RoundedCornerShape(50)),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.height(if(compact) 48.dp else 58.dp).glass(raised=true),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick={camera.adjust(camera.zoom-.5f,scope,reduced)},enabled=camera.zoom>1.001f,
                 modifier=Modifier.semantics {contentDescription="Zoom out"}) {
                 Text("−",fontSize=26.sp,color=if(camera.zoom>1.001f) Blue else Color(0xFFB6C5DE))

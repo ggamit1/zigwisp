@@ -2,15 +2,18 @@ package com.advika.arrowpuzzle
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +33,7 @@ fun Prompt(title: String, body: String, primary: String, confirm: ()->Unit, seco
 @Composable
 fun Settings(o: Options, change:(Options)->Unit, close:()->Unit, restart:(()->Unit)?, practice:(()->Unit)?) {
     Dialog(onDismissRequest=close) {
-        Surface(shape=RoundedCornerShape(26.dp),color=Paper) {
+        Surface(Modifier.glass(28.dp,dialog=true),shape=RoundedCornerShape(28.dp),color=Color.Transparent) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp)) {
                 Text("Settings",fontWeight=FontWeight.Bold,fontSize=23.sp,color=Ink)
                 Spacer(Modifier.height(8.dp))
@@ -83,24 +86,37 @@ fun Levels(game:Game, mode:Mode, choose:(Int)->Unit, edit:()->Unit, shapes:()->U
     val doneCount=game.completed.count { it in range }
     val resume=game.resume(mode)
     val colors=if(game.options.dark) nightPalette else palette
-    Column(Modifier.widthIn(max=560.dp).fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal=22.dp,vertical=14.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            IconButton(onClick=close,modifier=Modifier.semantics { contentDescription=if(mode==Mode.SHAPES) "Back to Challenge" else "Back to home" }){ Glyph("Back") }
-            Text(mode.label,fontWeight=FontWeight.Bold,fontSize=25.sp,color=Ink,modifier=Modifier.weight(1f))
-            Text("$doneCount of ${range.count()}",fontWeight=FontWeight.SemiBold,color=Slate)
+    val boards=remember(game.levels,mode) {
+        val byId=game.levels.associateBy { it.id }
+        range.map { byId.getValue(it) }
+    }
+    var expanded by rememberSaveable(resume) {
+        mutableStateOf(boards.first { it.id==resume }.difficulty)
+    }
+    LazyColumn(Modifier.widthIn(max=560.dp).fillMaxSize(),
+        contentPadding=PaddingValues(horizontal=22.dp,vertical=14.dp)) {
+        item {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick=close,modifier=Modifier.glass().semantics {
+                    contentDescription=if(mode==Mode.SHAPES) "Back to Challenge" else "Back to home"
+                }) { Glyph("Back") }
+                Text(mode.label,fontWeight=FontWeight.Bold,fontSize=25.sp,color=Ink,modifier=Modifier.weight(1f).padding(start=10.dp))
+                Text("$doneCount of ${range.size}",fontWeight=FontWeight.SemiBold,color=Slate)
+            }
+            LinearProgressIndicator(progress={doneCount.toFloat()/range.size},
+                modifier=Modifier.fillMaxWidth().padding(vertical=16.dp),color=Blue,trackColor=Soft)
         }
-        LinearProgressIndicator(progress={doneCount.toFloat()/range.count()},modifier=Modifier.fillMaxWidth().padding(vertical=16.dp),
-            color=Blue,trackColor=Soft)
         if(mode==Mode.KIDS || mode==Mode.SHAPES) {
-            Text(if(mode==Mode.KIDS) "Colorful paths, free hints and unlimited tries." else "Pick any shape. Every board is open.",
-                fontSize=15.sp,color=Slate,modifier=Modifier.padding(bottom=14.dp))
-            game.levels.filter { it.id in range }.chunked(2).forEach { pair ->
+            item {
+                Text(if(mode==Mode.KIDS) "Colorful paths, free hints and unlimited tries." else "Pick any shape. Every board is open.",
+                    fontSize=15.sp,color=Slate,modifier=Modifier.padding(bottom=14.dp))
+            }
+            items(boards.chunked(2)) { pair ->
                 Row(Modifier.fillMaxWidth().padding(bottom=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     pair.forEach { level ->
                         val tint=colors[(level.id%100-1)%colors.size]
-                        Surface(onClick={choose(level.id)},shape=RoundedCornerShape(20.dp),modifier=Modifier.weight(1f),
-                            color=tint.copy(alpha=.075f),border=BorderStroke(1.dp,tint.copy(alpha=.14f))) {
+                        GlassCard(onClick={choose(level.id)},radius=24.dp,modifier=Modifier.weight(1f),
+                            tint=tint.copy(alpha=.055f)) {
                             Box {
                                 Column(Modifier.fillMaxWidth().padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                                     Canvas(Modifier.size(90.dp)) {
@@ -127,31 +143,57 @@ fun Levels(game:Game, mode:Mode, choose:(Int)->Unit, edit:()->Unit, shapes:()->U
                 }
             }
         } else {
-            Button(onClick={choose(resume)},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-                Text("Play level ${mode.number(resume)}",fontSize=17.sp,fontWeight=FontWeight.Bold)
+            item {
+                GlassCard(onClick={choose(resume)},modifier=Modifier.fillMaxWidth(),primary=true) {
+                    Box(Modifier.heightIn(min=54.dp),contentAlignment=Alignment.Center) {
+                        Text("Play level ${mode.number(resume)}",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
+                    TextButton(onClick=shapes) { Text("Shapes (${Mode.SHAPES.ids.size})") }
+                    TextButton(onClick={choose(-1)}) { Text("Practice puzzles") }
+                }
             }
-            val chapters=listOf("Beginner","Medium","Hard","Expert","Master")
-            chapters.forEachIndexed { chapter,name ->
-                Text(name,Modifier.padding(top=20.dp,bottom=10.dp),fontSize=17.sp,color=Ink,fontWeight=FontWeight.Bold)
-                repeat(2) { r ->
+            val unlocked=mode.number(game.unlocked(mode))
+            boards.groupBy { it.difficulty }.forEach { (name,chapter) ->
+                val open=expanded==name
+                item(key=name) {
+                    Row(Modifier.fillMaxWidth().padding(bottom=10.dp).glass(22.dp,raised=true).clickable(role=Role.Button) {
+                        expanded=if(open) "" else name
+                    }.semantics { stateDescription=if(open) "Expanded" else "Collapsed" }
+                        .padding(horizontal=16.dp,vertical=12.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name,fontSize=17.sp,color=if(open) Blue else Ink,fontWeight=FontWeight.Bold)
+                            Text("Levels ${chapter.first().number}–${chapter.last().number}",color=Slate,fontSize=13.sp)
+                        }
+                        Text("${chapter.count { it.id in game.completed }} of ${chapter.size}",color=Slate,fontSize=14.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.rotate(if(open) 90f else 0f)) { Glyph("Next",Slate,18.dp) }
+                    }
+                }
+                if(open) items(chapter.chunked(5)) { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        repeat(5) { k ->
-                            val i=range[chapter*10+r*5+k]
-                            val locked=!game.canPlay(i)
+                        row.forEach { level ->
+                            val i=level.id
+                            val locked=level.number>unlocked
                             val selected=i==resume
                             val done=i in game.completed
-                            val bg=when { selected -> Blue; done -> Teal.copy(alpha=.16f); else -> Soft }
+                            val bg=if(done && !selected) Teal.copy(alpha=.16f) else Color.Transparent
                             Surface(onClick={choose(i)},enabled=!locked,shape=RoundedCornerShape(15.dp),
-                                color=bg,modifier=Modifier.weight(1f).height(54.dp).semantics {
-                                    contentDescription="Level ${mode.number(i)}"
+                                color=Color.Transparent,modifier=Modifier.weight(1f).height(54.dp).glass(15.dp,bg,primary=selected).semantics {
+                                    contentDescription=level.title
                                     stateDescription=when { locked -> "Locked"; i in game.perfect -> "Perfect clear";done -> "Cleared";else -> "Open" }
                                 }) {
                                 Box(contentAlignment=Alignment.Center) {
-                                    if (locked) Glyph("Lock",Color(0xFFABBAD1),18.dp)
-                                    else Text(mode.number(i).toString(),fontSize=17.sp,fontWeight=FontWeight.Bold,
-                                        color=if(selected) MaterialTheme.colorScheme.onPrimary else Ink)
-                                    if (done) Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                                        Glyph(if(i in game.perfect) "Heart" else "Check",if(i in game.perfect) Red else Slate,12.dp)
+                                    Text(level.number.toString(),fontSize=17.sp,fontWeight=FontWeight.Bold,
+                                        color=when { selected -> Color.White; locked -> Slate; else -> Ink })
+                                    if (locked || done) Box(Modifier.align(Alignment.TopEnd).padding(3.dp)) {
+                                        when {
+                                            locked -> Glyph("Lock",Slate,12.dp)
+                                            i in game.perfect -> Glyph("Heart",Red,12.dp)
+                                            else -> Glyph("Check",Slate,12.dp)
+                                        }
                                     }
                                 }
                             }
@@ -160,14 +202,12 @@ fun Levels(game:Game, mode:Mode, choose:(Int)->Unit, edit:()->Unit, shapes:()->U
                 }
             }
         }
-        if(mode==Mode.CHALLENGE) {
-            Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-                TextButton(onClick=shapes) { Text("Shapes") }
-                TextButton(onClick={choose(-1)}) { Text("Practice puzzles") }
+        item {
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+                if(mode==Mode.CHALLENGE) EditorButton(edit)
+                Text("Offline play  ·  Progress saved on this device",color=Slate,fontSize=13.sp,
+                    textAlign=TextAlign.Center,modifier=Modifier.padding(vertical=12.dp))
             }
-            Box(Modifier.align(Alignment.CenterHorizontally)) { EditorButton(edit) }
         }
-        Text("Offline play  ·  Progress saved on this device",color=Slate,fontSize=13.sp,
-            modifier=Modifier.align(Alignment.CenterHorizontally).padding(vertical=12.dp))
     }
 }

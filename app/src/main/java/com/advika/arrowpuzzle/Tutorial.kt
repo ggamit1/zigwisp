@@ -21,8 +21,8 @@ val Game.lesson: Lesson? get() = if(tutorial && board.id==Mode.CHALLENGE.ids.fir
 
 @Composable
 fun TutorialCard(step: Lesson, compact: Boolean, skip: ()->Unit) {
-    Surface(color=Soft,shape=RoundedCornerShape(22.dp),
-        modifier=Modifier.padding(horizontal=18.dp,vertical=if(compact) 2.dp else 14.dp).fillMaxWidth()
+    Surface(color=androidx.compose.ui.graphics.Color.Transparent,shape=RoundedCornerShape(22.dp),
+        modifier=Modifier.padding(horizontal=18.dp,vertical=if(compact) 2.dp else 14.dp).fillMaxWidth().glass(22.dp,raised=true)
             .semantics { liveRegion=LiveRegionMode.Polite }) {
         Column(Modifier.padding(horizontal=16.dp,vertical=if(compact) 2.dp else 10.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {

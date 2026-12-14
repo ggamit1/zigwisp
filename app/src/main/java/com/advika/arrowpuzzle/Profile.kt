@@ -23,7 +23,7 @@ private val groups=listOf("Animal friends","Wildlife","Adventurers","Sky & natur
 
 @Composable
 fun ProfileButton(profile: PlayerProfile, open: ()->Unit) {
-    Row(Modifier.clip(CircleShape).background(Soft).clickable(role=Role.Button,onClick=open)
+    Row(Modifier.glass(raised=true).clickable(role=Role.Button,onClick=open)
         .semantics { contentDescription="Edit profile, ${profile.avatar.label} avatar" }
         .padding(start=6.dp,end=14.dp,top=5.dp,bottom=5.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -43,8 +43,8 @@ fun ProfileScreen(game: Game, back: ()->Unit, save:(PlayerProfile)->Unit) {
     Column(Modifier.widthIn(max=570.dp).fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            IconButton(back,Modifier.semantics { contentDescription="Cancel profile changes" }) { Glyph("Back") }
-            Text("Profile",Modifier.weight(1f),fontSize=24.sp,fontWeight=FontWeight.Bold,color=Ink)
+            IconButton(back,Modifier.glass().semantics { contentDescription="Cancel profile changes" }) { Glyph("Back") }
+            Text("Profile",Modifier.weight(1f).padding(start=10.dp),fontSize=24.sp,fontWeight=FontWeight.Bold,color=Ink)
             Button(onClick={save(PlayerProfile(name.trim(),avatar))},enabled=name.isNotBlank()) {
                 Text("Save",fontWeight=FontWeight.Bold)
             }
@@ -65,7 +65,7 @@ fun ProfileScreen(game: Game, back: ()->Unit, save:(PlayerProfile)->Unit) {
                 }
             }
             item(span={ GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth().background(Soft,RoundedCornerShape(18.dp)).padding(14.dp),
+                Row(Modifier.fillMaxWidth().glass(22.dp,raised=true).padding(14.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly) {
                     for ((count,title) in listOf(game.completed.size to "Puzzles cleared",game.perfect.size to "Perfect clears")) {
                         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {

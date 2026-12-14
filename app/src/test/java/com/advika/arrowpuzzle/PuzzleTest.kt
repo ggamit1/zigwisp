@@ -7,7 +7,9 @@ import java.io.File
 import kotlin.random.Random
 
 class PuzzleTest {
-    private val levels = readLevels(File("src/main/assets/levels.json").readText())
+    companion object {
+        private val levels = readLevels(File("src/main/assets/levels.json").readText())
+    }
     // Small fixture with two blockers on one exit ray.
     private val first = Puzzle(1,8,6,"Fixture",listOf(
         Arrow("A",listOf(Cell(0,2),Cell(1,2),Cell(1,0),Cell(0,0))),
@@ -43,10 +45,11 @@ class PuzzleTest {
     }
 
     @Test fun everyBoardClearsWithHintsOrRandomFreeMoves() {
-        assertEquals((1..30).toList(),levels.filter { it.id in 1..30 }.map { it.id })
+        assertEquals(200,levels.size)
         assertEquals(12,levels.count { it.kids })
-        assertEquals(8,levels.count { it.special })
+        assertEquals(24,levels.filter { it.special }.map { it.shape }.distinct().size)
         assertEquals(4,levels.count { it.id<0 })
+        assertEquals(levels.size,levels.distinctBy { b -> b.arrows.map { it.points }.toSet() }.size)
         for (b in levels) repeat(20) { seed ->
             var attempt = Attempt(b.ids)
             val random=Random(seed)
@@ -65,14 +68,16 @@ class PuzzleTest {
         assertEquals(levels.size,levels.map { it.id }.distinct().size)
         val mode=Mode.CHALLENGE
         val track=mode.ids.map { id -> levels.single { it.id==id } }
-        assertEquals(50,track.size)
-        val chapters=listOf("Beginner","Medium","Hard","Expert","Master")
+        assertEquals(160,track.size)
+        assertEquals((1..30).toList(),mode.ids.filter { it in 1..30 })
+        val chapters=List(10) { "Beginner" } + List(10) { "Medium" } +
+            List(30) { "Hard" } + List(50) { "Expert" } + List(60) { "Master" }
         var game=Game(levels)
         var lastDepth=0
         for ((index,level) in track.withIndex()) {
             assertEquals(mode,level.mode)
             assertEquals("Level ${index+1}",level.title)
-            assertEquals(chapters[index/10],level.difficulty)
+            assertEquals(chapters[index],level.difficulty)
             assertEquals(track.getOrNull(index+1)?.id,level.nextId)
             assertEquals(level.id,game.unlocked(mode))
             assertTrue(game.canPlay(level.id))
@@ -91,7 +96,19 @@ class PuzzleTest {
                 lastDepth=depth
             }
         }
-        assertEquals(50,game.completed.size)
+        assertEquals(160,game.completed.size)
+    }
+
+    @Test fun insertedBoardsKeepPreviousUnlocksWithoutSkippingNewPuzzlesOnFreshInstalls() {
+        val completed=stringSetPreferencesKey("completed") to setOf("1","2")
+        val old=restore(levels,preferencesOf(completed))
+        assertTrue(old.canPlay(401))
+        assertTrue(old.canPlay(3))
+        assertFalse(old.canPlay(4))
+        val fresh=restore(levels,preferencesOf(completed,intPreferencesKey("challenge_unlock") to 401))
+        assertTrue(fresh.canPlay(401))
+        assertFalse(fresh.canPlay(402))
+        assertFalse(fresh.canPlay(3))
     }
 
     @Test fun tutorialMovesAreSafeAndSkippingPersists() {
@@ -206,10 +223,16 @@ class PuzzleTest {
     }
 
     @Test fun challengingCampaignAndShapes() {
-        val main=levels.filter { it.id in 1..30 }
+        val main=Mode.CHALLENGE.ids.drop(20).map { id -> levels.single { it.id==id } }
         assertEquals("Heart",main[0].shape)
         assertEquals("Triangle",main[1].shape)
         assertTrue(main.last().ids.size>=120)
+        val shapes=levels.filter { it.special }.map { it.shape }.toSet()
+        for (chapter in main.groupBy { it.difficulty }.values) {
+            val added=chapter.filter { it.id>=400 }
+            assertTrue(added.all { it.shape in shapes && it.mask.isNotEmpty() })
+            assertTrue(added.map { it.shape }.containsAll(listOf("House","Cottage","Tree","Rabbit","Elephant","Fish")))
+        }
         for (b in main) {
             assertTrue(b.ids.size>=25)
             assertTrue(b.ids.count { b.blocker(it,b.ids)==null } <= b.ids.size/6)
@@ -234,7 +257,7 @@ class PuzzleTest {
         val blocked=b.ids.first { b.blocker(it,b.ids)!=null }
         val attempt=Attempt(b.ids)
         assertEquals(attempt,attempt.tap(b,blocked))
-        for(last in listOf(30,112,208)) assertNull(levels.first { it.id==last }.nextId)
+        for(last in listOf(30,112,224)) assertNull(levels.first { it.id==last }.nextId)
     }
 
     @Test fun upgradesKeepCompletionButDiscardObsoletePaths() {

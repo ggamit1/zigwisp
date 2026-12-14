@@ -11,14 +11,14 @@ val Ocean = Color(0xFF2278F8)
 val DayColors = lightColorScheme(
     primary=Color(0xFF1261DD), onPrimary=Color.White,
     background=Color(0xFFFBFCFF), onBackground=Navy,
-    surface=Color.White, onSurface=Navy, onSurfaceVariant=Color(0xFF51617B),
+    surface=Color.White, onSurface=Navy, onSurfaceVariant=Color(0xFF3C5274),
     surfaceVariant=Color(0xFFEDF2F9), outlineVariant=Color(0xFFD9E5F7)
 )
 val NightColors = darkColorScheme(
     primary=Color(0xFF83BEFF), onPrimary=Color(0xFF082649),
     background=Color(0xFF0D1426), onBackground=Color(0xFFEAF2FF),
     surface=Color(0xFF18233A), onSurface=Color(0xFFEAF2FF),
-    surfaceVariant=Color(0xFF22304A), onSurfaceVariant=Color(0xFFB2C3DD),
+    surfaceVariant=Color(0xFF22304A), onSurfaceVariant=Color(0xFFD0E1FC),
     outlineVariant=Color(0xFF324565)
 )
 

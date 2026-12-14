@@ -10,8 +10,8 @@ android {
         applicationId = "com.advika.arrowpuzzle"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.5"
+        versionCode = 9
+        versionName = "2.7"
     }
     buildFeatures {
         compose = true

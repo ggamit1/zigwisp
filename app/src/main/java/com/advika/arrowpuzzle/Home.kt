@@ -6,8 +6,10 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -18,6 +20,25 @@ private val routes = listOf(
     Arrow("c",listOf(Cell(0,5),Cell(2,5),Cell(2,4))),
     Arrow("d",listOf(Cell(6,6),Cell(1,6)))
 )
+
+// A translucent sweep under the route illustration follows the curve of the backdrop.
+private fun Modifier.routeReflection() = drawWithCache {
+    val w=size.width
+    val h=size.height
+    val arc=Path().apply {
+        moveTo(.15f*w,1.08f*h)
+        cubicTo(.82f*w,.88f*h,.52f*w,.12f*h,1.1f*w,.18f*h)
+        lineTo(1.1f*w,1.08f*h)
+        close()
+    }
+    val sheen=Brush.linearGradient(listOf(Color.White.copy(.19f),Color.White.copy(0f),Color(0x4465FFEB)),
+        start=Offset(w*.59f,h*.39f),end=Offset(w,h))
+    val rim=Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(.29f),Color.Transparent))
+    onDrawBehind {
+        drawPath(arc,sheen)
+        drawPath(arc,rim,style=Stroke(1.dp.toPx()))
+    }
+}
 
 @Composable
 private fun RouteArt(modifier: Modifier) {
@@ -39,9 +60,9 @@ private fun ModeCard(game: Game, mode: Mode, open: ()->Unit) {
     val tint=if(kids) (if(game.options.dark) Color(0xFFBC99FF) else Violet) else Color(0xFFFF893E)
     val count=game.completed.count { it in mode.ids }
     val total=mode.ids.size
-    Surface(onClick=open,color=CardColor,shape=RoundedCornerShape(24.dp),border=BorderStroke(1.dp,Outline)) {
+    GlassCard(onClick=open) {
         Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(66.dp).background(tint.copy(alpha=.13f),RoundedCornerShape(20.dp)),
+            Box(Modifier.size(66.dp).glass(21.dp,tint.copy(.17f)),
                 contentAlignment=Alignment.Center) {
                 if(kids) StarBadge(Sun,46.dp,true)
                 else RouteArtBadge(tint)
@@ -51,7 +72,7 @@ private fun ModeCard(game: Game, mode: Mode, open: ()->Unit) {
                 Text(mode.label,fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
                 Text("$count of $total cleared",color=Slate,fontSize=14.sp)
                 Spacer(Modifier.height(9.dp))
-                Box(Modifier.fillMaxWidth().height(6.dp).background(Soft,CircleShape)) {
+                Box(Modifier.fillMaxWidth().height(6.dp).background(Slate.copy(.14f),CircleShape)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(count.toFloat()/total).background(tint,CircleShape))
                 }
             }
@@ -88,16 +109,15 @@ fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, sett
                 Spacer(Modifier.height(12.dp))
                 ProfileButton(game.profile,profile)
             }
-            IconButton(theme,modifier=Modifier.align(Alignment.TopStart).background(Soft,CircleShape).semantics {
+            IconButton(theme,modifier=Modifier.align(Alignment.TopStart).glass().semantics {
                 contentDescription=if(dark) "Switch to light mode" else "Switch to dark mode"
             }) { Glyph(if(dark) "Sun" else "Moon",if(dark) Sun else Ink,23.dp) }
-            IconButton(settings,modifier=Modifier.align(Alignment.TopEnd).background(Soft,CircleShape)
+            IconButton(settings,modifier=Modifier.align(Alignment.TopEnd).glass()
                 .semantics { contentDescription="Settings" }) { Glyph("Settings",Ink,23.dp) }
         }
         Spacer(Modifier.height(22.dp))
-        Surface(onClick={start(resume)},shape=RoundedCornerShape(28.dp),color=Ocean) {
-            Row(Modifier.fillMaxWidth().background(Brush.linearGradient(
-                listOf(Color(0xFF113EB4),Color(0xFF216DEE),Color(0xFF3988FA))))
+        GlassCard(onClick={start(resume)},primary=true,radius=32.dp) {
+            Row(Modifier.fillMaxWidth().routeReflection()
                 .padding(start=21.dp,end=10.dp,top=26.dp,bottom=26.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1.55f)) {
@@ -105,7 +125,7 @@ fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, sett
                     val n=game.attempts[resume]?.takeUnless { it.over }?.active?.size ?: level.ids.size
                     Text(if(n==1) "1 arrow left" else "$n arrows left",color=Color.White,fontSize=15.sp)
                     Spacer(Modifier.height(24.dp))
-                    Row(Modifier.background(Color.White,CircleShape).padding(horizontal=16.dp,vertical=12.dp),
+                    Row(Modifier.glass().background(Color.White.copy(.84f)).padding(horizontal=16.dp,vertical=12.dp),
                         verticalAlignment=Alignment.CenterVertically) {
                         Text("Continue",color=Navy,fontWeight=FontWeight.Bold,fontSize=16.sp)
                         Spacer(Modifier.width(8.dp))

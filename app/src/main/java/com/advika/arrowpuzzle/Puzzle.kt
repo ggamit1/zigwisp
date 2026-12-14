@@ -48,10 +48,23 @@ data class Arrow(val id: String, val points: List<Cell>) {
     }
 }
 
-// Display order is independent of the stable IDs used in existing saves.
+// Space new boards between pairs of original puzzles, keeping each chapter's
+// opening and finale in place. Save IDs are independent of display numbers.
+private fun expandChapter(original: IntRange, additions: IntRange) = buildList {
+    val pairs = original.chunked(2)
+    val extra = additions.toList()
+    val gaps = pairs.lastIndex
+    addAll(pairs.first())
+    for (i in 0 until gaps) {
+        addAll(extra.subList(i * extra.size / gaps, (i + 1) * extra.size / gaps))
+        addAll(pairs[i + 1])
+    }
+}
+
 enum class Mode(val label: String, val ids: List<Int>) {
-    CHALLENGE("Challenge",(301..320)+(1..30)),
-    SHAPES("Shapes",(201..208).toList()), KIDS("Kids",(101..112).toList());
+    CHALLENGE("Challenge",(301..320) + expandChapter(1..10,401..420) +
+        expandChapter(11..20,501..540) + expandChapter(21..30,601..650)),
+    SHAPES("Shapes",(201..224).toList()), KIDS("Kids",(101..112).toList());
 
     fun number(id: Int) = ids.indexOf(id)+1
     fun next(id: Int) = ids.getOrNull(number(id))

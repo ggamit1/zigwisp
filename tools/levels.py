@@ -6,6 +6,12 @@ from string import ascii_uppercase, ascii_lowercase
 ROOT = Path(__file__).resolve().parents[1]
 directions = [(1,0),(-1,0),(0,1),(0,-1)]
 names = ["Heart","Triangle","Diamond","Butterfly","Rocket","House","Cat","Tree","Star","Crown","Flower","Hourglass"]
+new_shapes = ["Cottage","Rabbit","Fish","Bear","Turtle","Elephant","Owl","Duck",
+              "Apple","Castle","Mushroom","Whale"]
+
+
+def oval(x,y,rx,ry):
+    return (x/rx)**2+(y/ry)**2<=1
 
 
 def inside(name,x,y):
@@ -31,7 +37,54 @@ def inside(name,x,y):
         b=2*y-1
         return math.hypot(x,b)<=.81+.19*math.cos(6*math.atan2(x,b))
     if name=="Hourglass": return a<=.23+.8*abs(2*y-1)
-    return True
+    if name=="Cottage":
+        roof=a<=2.2*y+.04 and y<=.46
+        chimney=.50<=x<=.72 and .08<=y<=.40
+        walls=a<=.79 and y>.46 and not (a<.18 and y>.65)
+        return roof or chimney or (walls and not (.35<a<.62 and .58<y<.75))
+    if name=="Rabbit":
+        ears=oval(a-.53+.35*y,y-.31,.24,.315)
+        return ears or oval(x,y-.68,.91,.32)
+    if name=="Fish":
+        tail=x>.35 and abs(y-.5)<.13+.53*(x-.35)
+        return tail or (oval(x+.22,y-.5,.78,.49) and not oval(x+.64,y-.38,.08,.06))
+    if name=="Bear":
+        return oval(a-.66,y-.20,.34,.20) or oval(x,y-.56,.92,.44)
+    if name=="Turtle":
+        shell=oval(x+.14,y-.51,.72,.50) and y<.75
+        feet=oval(abs(x+.14)-.41,y-.79,.17,.21)
+        return shell or feet or oval(x-.70,y-.49,.30,.24) or (x<-.6 and .71>y>.33-.26*x)
+    if name=="Elephant":
+        body=oval(x+.25,y-.38,.75,.38)
+        legs=-.90<x<.37 and abs(x+.27)>.20 and y>.50
+        head=oval(x-.46,y-.35,.50,.33)
+        trunk=(.69<x<.96 and .35<y<.93) or (.54<x<.96 and .8<y<.98)
+        return (body or legs or head or trunk) and not oval(x-.61,y-.28,.08,.06)
+    if name=="Owl":
+        ears=y<.33 and .84-2.6*y<a<.88
+        eyes=oval(a-.36,y-.36,.20,.105)
+        return (ears or oval(x,y-.54,.96,.46)) and not eyes
+    if name=="Duck":
+        head=oval(x+.42,y-.26,.41,.26)
+        bill=x<-.65 and .23<y<.37
+        tail=x>.45 and .32+.42*(1-x)<y<.66
+        return (head or bill or tail or oval(x-.04,y-.65,.89,.35)) and not oval(x+.55,y-.20,.08,.06)
+    if name=="Apple":
+        leaf=oval(x-.42+1.75*(y-.105),y-.105,.33,.105)
+        return leaf or (a<.10 and .10<y<.4) or oval(a-.35+.40*(y-.54),y-.60,.61,.40)
+    if name=="Castle":
+        tower=(a<.32 or a>.50) and y>=(0 if a<.32 else .18)
+        notch=(a<.10 and y<.13) or (.65<a<.85 and y<.31)
+        gate=a<.21 and (y>.79 or oval(x,y-.79,.21,.12))
+        return (tower or y>.44) and not notch and not gate
+    if name=="Mushroom":
+        return (oval(x,y-.54,1,.54) and y<.64) or (a<.25+.53*(y-.56) and y>.5)
+    if name=="Whale":
+        body=oval(x+.31,y-.63,.69,.37) or (.1<x<.78 and .50<y<.92-.38*x)
+        flukes=oval(abs(x-.63)-.22,y-.18,.24,.17) or (.51<x<.75 and .25<y<.55)
+        return (body or flukes) and not oval(x+.60,y-.52,.08,.06)
+    if name=="Maze": return True
+    raise ValueError(name)
 
 
 def mask(name,w,h):
@@ -94,7 +147,8 @@ def peel(cells,w,h,kid,rng):
     return arrows,len(left)
 
 
-def bake(idx,name,w,h,minimum,depth,kid=False):
+def bake(idx,name,w,h,minimum,depth,difficulty):
+    kid=difficulty=="Kids"
     cells,w,h=mask(name,w,h)
     rng=random.Random(74291+idx)
     best=None
@@ -106,7 +160,7 @@ def bake(idx,name,w,h,minimum,depth,kid=False):
         if n<minimum or chain<depth or (not kid and free>max(4,n//9)):continue
         score=(1-gaps/len(cells))*150 + min(chain,depth+6) - free*1.5
         if best is None or score>best[0]:best=(score,paths,gaps,chain,free)
-        if gaps<.05*len(cells) and (kid or free<=3):break
+        if gaps<.05*len(cells) and (kid or free<=3 or idx>=400 and free<=5):break
     if not best:raise ValueError((idx,name,w,h,n,chain,free))
     _,paths,gaps,chain,free=best
     rng.shuffle(paths)
@@ -115,8 +169,40 @@ def bake(idx,name,w,h,minimum,depth,kid=False):
     print(idx,name,w,h,len(paths),'arrows',chain,'deep',free,'open',gaps,'gaps',flush=True)
     return dict(id=idx,width=w,height=h,shape=name,
                 mask=[''.join('#' if (x,y) in cells else '.' for x in range(w)) for y in range(h)],
-                difficulty='Kids' if kid else 'Hard' if idx<=10 else 'Expert' if idx<=20 or idx>=200 else 'Master',
-                paths=arrows)
+                difficulty=difficulty,paths=arrows)
+
+
+def dimensions(name,area):
+    # Match the amount of playable space even for narrow or hollow silhouettes.
+    aspect={"Fish":.72,"Turtle":.72,"Whale":.78,"Elephant":.84,"Duck":.84,
+            "Rabbit":1.18,"Tree":1.15,"Rocket":1.20}.get(name,1)
+    def sizes():
+        for side in range(17,48):
+            w=min(40,round(side/max(1,aspect)))
+            h=min(40,round(side*min(1,aspect)))
+            yield abs(len(mask(name,w,h)[0])-area),w,h
+    _,w,h=min(sizes())
+    return w,h
+
+
+def shaped_challenges():
+    # Each pass has a different layout seed and longer chains of blocked exits.
+    shapes=["Cottage","Rabbit","Tree","Fish","Castle","Cat","Turtle","Flower",
+            "Bear","Rocket","Duck","House","Whale","Butterfly","Mushroom",
+            "Elephant","Crown","Owl","Heart","Apple"]
+    def shuffled(seed):
+        return random.Random(seed).sample(shapes,len(shapes))
+    chapters=[
+        ("Hard",401,shapes,230,355,12),
+        ("Expert",501,shuffled(501)+shuffled(521),380,540,18),
+        ("Master",601,shuffled(601)+shuffled(621)+["House","Castle","Cottage","Rabbit","Cat",
+                               "Mushroom","Bear","Elephant","Owl","Apple"],560,870,25),
+    ]
+    for difficulty,start,order,low,high,depth in chapters:
+        for i,name in enumerate(order):
+            fraction=i/(len(order)-1)
+            w,h=dimensions(name,round(low+(high-low)*fraction))
+            yield bake(start+i,name,w,h,int(low/8),depth+round(5*fraction),difficulty)
 
 
 def learning_levels():
@@ -148,19 +234,22 @@ if __name__=="__main__":
             w+=4 if name not in ['Triangle','Diamond','Tree','Butterfly'] else 8
             h=w if name!='Rocket' else min(w+6,40)
         if i==30: w=h=39
-        pack.append(bake(i,name,w,h,20+i,9+i//2))
+        pack.append(bake(i,name,w,h,20+i,9+i//2,"Hard"))
     # Keep the introductory shapes and order the rest by work to clear.
     pack[2:] = sorted(pack[2:], key=lambda b: len(b['paths']))
     for i,b in enumerate(pack,1):
         b.update(id=i,difficulty='Hard' if i<=10 else 'Expert' if i<=20 else 'Master')
     for i,name in enumerate(names,1):
         side=9 if name in ['Heart','Cat','House','Crown','Flower'] else 11
-        pack.append(bake(100+i,name,side,side,5,1,True))
+        pack.append(bake(100+i,name,side,side,5,1,"Kids"))
     for i,name in enumerate(names[:8],1):
         side=23 if name in ['Heart','Cat','House'] else 27
-        pack.append(bake(200+i,name,side,side,28,13))
+        pack.append(bake(200+i,name,side,side,28,13,"Expert"))
     starter=json.loads((ROOT/'starter-levels.json').read_text())['levels']
     for i,b in enumerate(starter[:4],1):
         pack.append(dict(id=-i,width=b['width'],height=b['height'],difficulty='Practice',paths=b['paths']))
     pack.extend(learning_levels())
+    for i,name in enumerate(names[8:]+new_shapes,209):
+        pack.append(bake(i,name,*dimensions(name,350),28,13,"Expert"))
+    pack.extend(shaped_challenges())
     (ROOT/'app/src/main/assets/levels.json').write_text('[\n'+',\n'.join(json.dumps(b) for b in pack)+'\n]\n')

@@ -45,7 +45,8 @@ data class Game(
     val options: Options = Options(),
     val draft: Puzzle? = null,
     val tutorial: Boolean = false,
-    val profile: PlayerProfile = PlayerProfile()
+    val profile: PlayerProfile = PlayerProfile(),
+    val previousUnlock: Int? = null
 ) {
     val board get() = draft ?: levels.first { it.id == current }
     val attempt get() = attempts[board.id] ?: Attempt(board.ids)
@@ -53,7 +54,7 @@ data class Game(
         if (mode!=Mode.CHALLENGE) return mode.ids.last()
         // Players upgrading from separate tracks can still open their furthest attempt.
         val cleared=mode.ids.indexOfLast { it in completed }
-        val reached=mode.ids.indexOfLast { it in attempts || it==current }
+        val reached=mode.ids.indexOfLast { it in attempts || it==current || it==previousUnlock }
         return mode.ids[maxOf(cleared+1,reached).coerceAtMost(mode.ids.lastIndex)]
     }
     fun canPlay(id: Int) = id !in Mode.CHALLENGE.ids ||
@@ -85,6 +86,7 @@ data class Game(
 private val nameKey = stringPreferencesKey("display_name")
 private val avatarKey = stringPreferencesKey("avatar")
 private val currentKey = intPreferencesKey("current")
+private val unlockKey = intPreferencesKey("challenge_unlock")
 private val finishedKey = stringSetPreferencesKey("completed")
 private val perfectKey = stringSetPreferencesKey("perfect")
 private val darkKey = booleanPreferencesKey("dark_mode")
@@ -112,8 +114,12 @@ internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
     val options = if (o.length==5) Options(o[0]=='1',o[1]=='1',o[2]=='1',o[3]=='1',o[4]=='1') else Options()
     val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: Mode.CHALLENGE.ids.first()
     val tutorial=(values[tutorialKey] ?: values.asMap().isEmpty()) && id==Mode.CHALLENGE.ids.first()
-    return Game(levels,id,attempts,ids(finishedKey),ids(perfectKey),
+    val completed=ids(finishedKey)
+    // Before the expansion, clearing ID 2 unlocked ID 3 even if it was never opened.
+    val previousUnlock=values[unlockKey] ?: completed.filter { it in 1..29 }.maxOrNull()?.plus(1)
+    return Game(levels,id,attempts,completed,ids(perfectKey),
         options.copy(dark=values[darkKey] ?: false),tutorial=tutorial,
+        previousUnlock=previousUnlock,
         profile=PlayerProfile.restore(values[nameKey],values[avatarKey]))
 }
 
@@ -144,6 +150,7 @@ class GameModel(app: Application): AndroidViewModel(app) {
                     prefs[nameKey] = fresh.profile.name
                     prefs[avatarKey] = fresh.profile.avatar.name
                     prefs[currentKey] = fresh.current
+                    prefs[unlockKey] = fresh.unlocked(Mode.CHALLENGE)
                     prefs[darkKey] = fresh.options.dark
                     prefs[tutorialKey] = fresh.tutorial
                     prefs[finishedKey] = fresh.completed.map(Int::toString).toSet()

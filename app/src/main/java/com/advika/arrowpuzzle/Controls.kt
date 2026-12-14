@@ -105,7 +105,7 @@ private fun PuzzleTimer(time: PlayTime) {
         }
     }
     val label=formatTime(elapsed)
-    Row(Modifier.background(Soft,CircleShape).padding(horizontal=11.dp,vertical=7.dp)
+    Row(Modifier.glass().padding(horizontal=11.dp,vertical=7.dp)
         .clearAndSetSemantics { contentDescription="Elapsed time $label" },
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         Glyph("Clock",Blue,18.dp)
@@ -125,15 +125,15 @@ fun Header(board: Puzzle, turn: Attempt, compact: Boolean, reduced:Boolean, back
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.SpaceBetween) {
-        IconButton(onClick=back,modifier=Modifier.semantics { contentDescription="Back to levels" }) { Glyph("Back") }
-        Text(title,Modifier.weight(1f),color=Ink,fontWeight=FontWeight.Bold,fontSize=22.sp)
+        IconButton(onClick=back,modifier=Modifier.glass().semantics { contentDescription="Back to levels" }) { Glyph("Back") }
+        Text(title,Modifier.weight(1f).padding(start=10.dp),color=Ink,fontWeight=FontWeight.Bold,fontSize=22.sp)
         PuzzleTimer(turn.time)
         Spacer(Modifier.width(4.dp))
-        IconButton(onClick=settings,modifier=Modifier.semantics { contentDescription="Settings" }) { Glyph("Settings") }
+        IconButton(onClick=settings,modifier=Modifier.glass().semantics { contentDescription="Settings" }) { Glyph("Settings") }
     }
     if(!compact) Spacer(Modifier.height(9.dp))
     Box(Modifier.fillMaxWidth().padding(horizontal=21.dp),contentAlignment=Alignment.Center) {
-        Row(Modifier.align(Alignment.CenterStart).background(Soft,RoundedCornerShape(12.dp))
+        Row(Modifier.align(Alignment.CenterStart).glass(16.dp)
             .padding(horizontal=13.dp,vertical=8.dp).clearAndSetSemantics { contentDescription=if(turn.active.size==1) "1 arrow left" else "${turn.active.size} arrows left" },
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
             Glyph("Remaining",Slate,17.dp)
@@ -153,7 +153,7 @@ fun Header(board: Puzzle, turn: Attempt, compact: Boolean, reduced:Boolean, back
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             repeat(3) { Glyph("Heart",if (it<turn.hearts) Red else Outline,29.dp) }
         }
-        Text(board.difficulty,Modifier.align(Alignment.CenterEnd).background(Soft,RoundedCornerShape(12.dp))
+        Text(board.difficulty,Modifier.align(Alignment.CenterEnd).glass(16.dp)
             .padding(horizontal=13.dp,vertical=9.dp),fontWeight=FontWeight.SemiBold,fontSize=14.sp,color=Slate)
     }
 }
@@ -163,8 +163,7 @@ fun Action(icon:String, compact:Boolean, enabled:Boolean=true, badge:Int?=null, 
     Column(horizontalAlignment=Alignment.CenterHorizontally) {
         val d=if(compact) 48.dp else 58.dp
         Box {
-            Box(Modifier.size(d).shadow(5.dp,CircleShape,ambientColor=Slate,spotColor=Color(0xFF7E9AC6))
-                .background(CardColor,CircleShape).border(1.dp,Outline,CircleShape).clip(CircleShape)
+            Box(Modifier.size(d).glass(raised=true)
                 .clickable(enabled=enabled,role=Role.Button,onClick=action).semantics {
                     contentDescription=icon
                     stateDescription=if(badge!=null && badge<0) "Unlimited" else if(badge!=null) "$badge remaining" else if(active) "On" else "Off"

@@ -105,7 +105,7 @@ fun Celebration(board:Puzzle, elapsedMs:Long, body:String, primary:String, advan
                 scaleX=.76f+.24f*pop.value
                 scaleY=scaleX
                 alpha=pop.value.coerceIn(0f,1f)
-            },shape=RoundedCornerShape(32.dp),color=Paper,shadowElevation=0.dp) {
+            }.glass(32.dp,dialog=true),shape=RoundedCornerShape(32.dp),color=Color.Transparent) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(Modifier.size(126.dp).background(Color(0xFFFFF4D5),CircleShape),contentAlignment=Alignment.Center) {
                         Box(Modifier.graphicsLayer { rotationZ= (pop.value-1)*65f }) {
@@ -119,7 +119,7 @@ fun Celebration(board:Puzzle, elapsedMs:Long, body:String, primary:String, advan
                     Spacer(Modifier.height(7.dp))
                     Text(body,color=Slate,fontSize=16.sp,textAlign=TextAlign.Center)
                     Spacer(Modifier.height(14.dp))
-                    Row(Modifier.background(Soft,CircleShape).padding(horizontal=16.dp,vertical=9.dp),
+                    Row(Modifier.glass().padding(horizontal=16.dp,vertical=9.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Glyph("Clock",Blue,21.dp)
                         Text("Time",color=Slate,fontSize=16.sp)
