@@ -73,7 +73,7 @@ fun DrawScope.sparkles(at:Offset, distance:Float, t:Float, color:Color, kids:Boo
 }
 
 @Composable
-fun Celebration(board:Puzzle, body:String, primary:String, advance:()->Unit, replay:()->Unit,
+fun Celebration(board:Puzzle, elapsedMs:Long, body:String, primary:String, advance:()->Unit, replay:()->Unit,
                 levels:()->Unit, reduced:Boolean) {
     val pop=remember { Animatable(if(reduced) 1f else 0f) }
     val shower=remember { Animatable(if(reduced) 1f else 0f) }
@@ -117,7 +117,14 @@ fun Celebration(board:Puzzle, body:String, primary:String, advance:()->Unit, rep
                     Text("Congratulations!",color=Ink,fontWeight=FontWeight.ExtraBold,fontSize=26.sp,textAlign=TextAlign.Center)
                     Spacer(Modifier.height(7.dp))
                     Text(body,color=Slate,fontSize=16.sp,textAlign=TextAlign.Center)
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.background(Soft,CircleShape).padding(horizontal=16.dp,vertical=9.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Glyph("Clock",Blue,21.dp)
+                        Text("Time",color=Slate,fontSize=16.sp)
+                        Text(formatTime(elapsedMs,precise=true),color=Ink,fontWeight=FontWeight.Bold,fontSize=19.sp)
+                    }
+                    Spacer(Modifier.height(20.dp))
                     Button(onClick=advance,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
                         colors=ButtonDefaults.buttonColors(containerColor=if(board.kids) Violet else Blue)) {
                         Text(primary,fontWeight=FontWeight.Bold,fontSize=17.sp)

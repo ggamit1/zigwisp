@@ -94,6 +94,31 @@ class PuzzleTest {
         assertNull(first.hit(-.48f,0f,touchRadius(320f,2f),first.ids))
     }
 
+    @Test fun timerCountsOnlyActiveIntervalsAndResetsOnReplay() {
+        val running=PlayTime().resume(1500).resume(1900)
+        assertEquals(1700L,running.elapsed(3200))
+        val paused=running.pause(3350).pause(4500)
+        assertEquals(1850L,paused.elapsed(80000))
+        val resumed=paused.resume(90000)
+        val move=Attempt(first.ids,time=resumed).tap(first,"A")
+        assertEquals(3120L,move.time.pause(91270).savedMs)
+        assertEquals(0L,Attempt(first.ids).time.savedMs)
+        assertEquals("00:00",formatTime(0))
+        assertEquals("01:00.07",formatTime(60079,true))
+        assertEquals("1:00:02",formatTime(3602000))
+    }
+
+    @Test fun oldSavesStartAtZeroAndTimedSavesRestorePaused() {
+        val prefs=preferencesOf(intPreferencesKey("current") to 301,
+            stringPreferencesKey("v2_level_301") to "3:2:A,C",
+            stringPreferencesKey("v2_level_311") to "3:1:A,B",
+            timeKey(301) to 42371L)
+        val restored=restore(levels,prefs)
+        assertEquals(PlayTime(42371),restored.attempt.time)
+        assertEquals(PlayTime(),restored.attempts.getValue(311).time)
+        assertEquals(43371L,restored.attempt.time.resume(8000).elapsed(9000))
+    }
+
     @Test fun nearestBlockerAndHeartLoss() {
         assertEquals(Cell(5,2) to "D",first.blocker("E",first.ids))
         assertEquals(Cell(5,1) to "C",first.blocker("E",first.ids-"D"))

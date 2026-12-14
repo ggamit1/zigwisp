@@ -1,5 +1,7 @@
 package com.advika.arrowpuzzle
 
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -37,6 +39,11 @@ fun Glyph(icon: String, tint: Color=Blue, size: Dp=26.dp) {
                     drawPath(p,tint,style=outline)
                     line(9.5f,19f,14.5f,19f);line(11f,22f,13f,22f)
                 }
+                "Clock" -> {
+                    drawCircle(tint,9.5f,Offset(12f,12f),style=outline)
+                    line(12f,6.5f,12f,12f)
+                    line(12f,12f,16f,14.5f)
+                }
                 "Settings" -> {
                     for (i in 0..7) for (j in 0..3) {
                         val angle=(i*45+listOf(-16,-10,10,16)[j])*PI/180
@@ -73,6 +80,24 @@ fun Glyph(icon: String, tint: Color=Blue, size: Dp=26.dp) {
 }
 
 @Composable
+private fun PuzzleTimer(time: PlayTime) {
+    var elapsed by remember(time) { mutableLongStateOf(time.elapsed(SystemClock.elapsedRealtime())) }
+    LaunchedEffect(time) {
+        while(time.startedAt!=null) {
+            delay(1000L-elapsed%1000)
+            elapsed=time.elapsed(SystemClock.elapsedRealtime())
+        }
+    }
+    val label=formatTime(elapsed)
+    Row(Modifier.background(Soft,CircleShape).padding(horizontal=11.dp,vertical=7.dp)
+        .clearAndSetSemantics { contentDescription="Elapsed time $label" },
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Glyph("Clock",Blue,18.dp)
+        Text(label,color=Ink,fontSize=16.sp,fontWeight=FontWeight.Bold)
+    }
+}
+
+@Composable
 fun Header(board: Puzzle, turn: Attempt, compact: Boolean, reduced:Boolean, back: ()->Unit, settings: ()->Unit) {
     val title=board.title
     val bounce=remember(board) {Animatable(1f)}
@@ -85,7 +110,9 @@ fun Header(board: Puzzle, turn: Attempt, compact: Boolean, reduced:Boolean, back
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.SpaceBetween) {
         IconButton(onClick=back,modifier=Modifier.semantics { contentDescription="Back to levels" }) { Glyph("Back") }
-        Text(title,color=Ink,fontWeight=FontWeight.Bold,fontSize=22.sp)
+        Text(title,Modifier.weight(1f),color=Ink,fontWeight=FontWeight.Bold,fontSize=22.sp)
+        PuzzleTimer(turn.time)
+        Spacer(Modifier.width(4.dp))
         IconButton(onClick=settings,modifier=Modifier.semantics { contentDescription="Settings" }) { Glyph("Settings") }
     }
     if(!compact) Spacer(Modifier.height(9.dp))

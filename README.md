@@ -1,4 +1,4 @@
-# Zigwisp 2.2
+# Zigwisp 2.3
 
 A native Android puzzle game built with Kotlin, Jetpack Compose and Canvas. It runs offline on Android 8.0 or later. No account, ads or network access.
 
@@ -10,10 +10,11 @@ Tap any part of a line. Its tip must have a clear route straight ahead. The tail
 - Beginner has 10 puzzles with 3–12 arrows. Medium has 10 with 13–22 arrows. Challenge has 30 levels, opening with a 28-arrow heart and ending with a 136-arrow heart. The first level in each mode is available immediately. Clearing a level unlocks the next one in that mode.
 - Shapes has eight expert silhouettes. Kids has twelve colorful boards with unlimited hints and no heart penalty. All shapes and Kids boards are open from the start.
 - Tap anywhere along a path, including near its tip. The nearest active arrow responds, even during the opening reveal or while a different arrow exits. Taps equally close to two paths are ignored.
+- The clock counts active play from the moment you open a board. Settings, leaving the puzzle and putting the app in the background pause it. The last tap freezes the finish time. Replay and restart reset the clock.
 - Hint highlights a safe path and fits the board to the screen. Two hints are available per normal attempt. Kids has unlimited hints and no heart penalty.
 - Grid toggles the dots. Pinch or use + and − to zoom between 100% and 500%. Drag to move around and tap the percentage to fit the board.
 - Settings controls sound, haptics, contrast, reduced motion and restarting a level. Reduced motion skips the path reveal and confetti.
-- Installing Zigwisp 2.2 over Zigwisp 2.1 or Arrow Puzzle 2.0 keeps saved games, unlocks and preferences. Upgrading directly from 1.0 keeps completed levels, unlocks and preferences. Individual boards restart because the layouts changed.
+- Installing Zigwisp 2.3 over Zigwisp 2.2, Zigwisp 2.1 or Arrow Puzzle 2.0 keeps saved games, unlocks and preferences. Upgrading directly from 1.0 keeps completed levels, unlocks and preferences. Individual boards restart because the layouts changed.
 
 ## Run and test
 

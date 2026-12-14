@@ -2,6 +2,7 @@ package com.advika.arrowpuzzle
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.datastore.preferences.core.*
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.preferencesDataStore
@@ -70,6 +71,8 @@ private val perfectKey = stringSetPreferencesKey("perfect")
 private val optionsKey = stringPreferencesKey("options")
 private fun key(id:Int) = stringPreferencesKey("v2_level_$id")
 
+internal fun timeKey(id:Int) = longPreferencesKey("play_ms_$id")
+
 internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
     val playable = levels.filter { it.id>0 }.map { it.id }.toSet()
     fun ids(key: Preferences.Key<Set<String>>) =
@@ -81,7 +84,8 @@ internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
         val hints = fields[1].toIntOrNull()?.takeIf { it in 0..2 } ?: return@mapNotNull null
         val active = fields[2].split(",").filter(String::isNotEmpty).toSet()
         if (!level.ids.containsAll(active)) return@mapNotNull null
-        level.id to Attempt(active,hearts,hints)
+        val elapsed=values[timeKey(level.id)]?.coerceAtLeast(0L) ?: 0L
+        level.id to Attempt(active,hearts,hints,PlayTime(elapsed))
     }.toMap()
     val o = values[optionsKey].orEmpty()
     val options = if (o.length==5) Options(o[0]=='1',o[1]=='1',o[2]=='1',o[3]=='1',o[4]=='1') else Options()
@@ -109,6 +113,7 @@ class GameModel(app: Application): AndroidViewModel(app) {
         val fresh = block(old)
         if (fresh == old) return
         mutable.value = fresh
+        val now=SystemClock.elapsedRealtime()
         viewModelScope.launch {
             try {
                 store.edit { prefs ->
@@ -120,6 +125,7 @@ class GameModel(app: Application): AndroidViewModel(app) {
                             .joinToString("") { if (it) "1" else "0" }
                     }
                     for ((id,turn) in fresh.attempts) if (id!=0) {
+                        prefs[timeKey(id)] = turn.time.elapsed(now)
                         prefs[key(id)] = "${turn.hearts}:${turn.hints}:${turn.active.joinToString(",")}"
                     }
                 }
@@ -130,7 +136,17 @@ class GameModel(app: Application): AndroidViewModel(app) {
     }
 
     fun settings(options: Options) = change { it.copy(options=options) }
-    fun tap(id: String) = change { it.withAttempt(it.attempt.tap(it.board,id)) }
+    fun timing(board: Puzzle, running: Boolean) = change { game ->
+        val turn=game.attempt
+        if (game.board!=board || turn.over) return@change game
+        val now=SystemClock.elapsedRealtime()
+        game.withAttempt(turn.copy(time=if(running) turn.time.resume(now) else turn.time.pause(now)))
+    }
+    fun tap(id: String) = change { game ->
+        val now=SystemClock.elapsedRealtime()
+        val turn=game.attempt.tap(game.board,id)
+        game.withAttempt(if(turn.over) turn.copy(time=turn.time.pause(now)) else turn)
+    }
     fun hint() = change {
         val t = it.attempt
         if (it.board.kids || t.hints==0 || t.over) it else it.withAttempt(t.copy(hints=t.hints-1))

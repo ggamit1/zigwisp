@@ -152,7 +152,23 @@ fun readLevels(json: String): List<Puzzle> = JsonParser.parseString(json).asJson
         obj["shape"]?.asString.orEmpty(),obj["mask"]?.asJsonArray?.map { it.asString }.orEmpty())
 }
 
-data class Attempt(val active: Set<String>, val hearts: Int = 3, val hints: Int = 2) {
+// Only accumulated play time is saved. A monotonic start timestamp belongs to this process.
+data class PlayTime(val savedMs: Long=0, val startedAt: Long?=null) {
+    fun elapsed(now: Long) = savedMs + (startedAt?.let { (now-it).coerceAtLeast(0) } ?: 0L)
+    fun resume(now: Long) = if (startedAt==null) copy(startedAt=now) else this
+    fun pause(now: Long) = PlayTime(elapsed(now))
+}
+
+internal fun formatTime(ms: Long, precise: Boolean=false): String {
+    fun digits(value: Long) = value.toString().padStart(2,'0')
+    val seconds=ms/1000
+    val hours=if(seconds>=3600) "${seconds/3600}:" else ""
+    val fraction=if(precise) ".${digits(ms/10%100)}" else ""
+    return "$hours${digits(seconds/60%60)}:${digits(seconds%60)}$fraction"
+}
+
+data class Attempt(val active: Set<String>, val hearts: Int = 3, val hints: Int = 2,
+                   val time: PlayTime = PlayTime()) {
     val won get() = active.isEmpty()
     val over get() = won || hearts == 0
     fun tap(board: Puzzle, id: String): Attempt = when {

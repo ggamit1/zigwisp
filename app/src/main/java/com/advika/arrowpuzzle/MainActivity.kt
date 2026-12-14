@@ -20,6 +20,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 class MainActivity : ComponentActivity() {
     private val model: GameModel by viewModels()
@@ -155,6 +156,12 @@ private fun GameScreen(game: Game, model: GameModel) {
         Editor({panel=Panel.LEVELS}) { puzzle -> model.preview(puzzle);panel=Panel.PLAY }
         return
     }
+    if (panel==Panel.PLAY && !turn.over) {
+        LifecycleResumeEffect(board,replay) {
+            model.timing(board,true)
+            onPauseOrDispose { model.timing(board,false) }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         val compact=maxHeight<560.dp
         val message=when {
@@ -202,7 +209,7 @@ private fun GameScreen(game: Game, model: GameModel) {
     when(panel) {
         Panel.SETTINGS -> Settings(options,model::settings,{panel=Panel.PLAY},{panel=Panel.RESET},
             if(game.draft==null) ({start(-1)}) else null)
-        Panel.RESET -> Prompt("Restart this level?","The arrows, hearts and hints will reset.",
+        Panel.RESET -> Prompt("Restart this level?","The timer, arrows, hearts and hints will reset.",
             "Restart",::reset,"Cancel",{panel=Panel.PLAY})
         else -> if (turn.over && motions.isEmpty()) {
             if (!turn.won) {
@@ -228,7 +235,7 @@ private fun GameScreen(game: Game, model: GameModel) {
                     board.kids || board.special -> "Next shape"
                     else -> "Next level"
                 }
-                Celebration(board,body,primary,{if(next==null) leave() else start(next)},::reset,::leave,options.reduced)
+                Celebration(board,turn.time.savedMs,body,primary,{if(next==null) leave() else start(next)},::reset,::leave,options.reduced)
             }
         }
     }
