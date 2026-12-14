@@ -72,7 +72,7 @@ private fun RouteArtBadge(tint: Color) {
 }
 
 @Composable
-fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, settings:()->Unit) {
+fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, settings:()->Unit, profile:()->Unit) {
     val resume=game.homeLevel
     val level=game.levels.first { it.id==resume }
     val label=if(level.mode==Mode.CHALLENGE) "Challenge · ${level.title}" else level.title
@@ -85,6 +85,8 @@ fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, sett
                 ZigwispBadge(82.dp)
                 Spacer(Modifier.height(9.dp))
                 BrandName(37.sp)
+                Spacer(Modifier.height(12.dp))
+                ProfileButton(game.profile,profile)
             }
             IconButton(theme,modifier=Modifier.align(Alignment.TopStart).background(Soft,CircleShape).semantics {
                 contentDescription=if(dark) "Switch to light mode" else "Switch to dark mode"
@@ -92,7 +94,7 @@ fun Home(game:Game, start:(Int)->Unit, browse:(Mode)->Unit, theme:()->Unit, sett
             IconButton(settings,modifier=Modifier.align(Alignment.TopEnd).background(Soft,CircleShape)
                 .semantics { contentDescription="Settings" }) { Glyph("Settings",Ink,23.dp) }
         }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(22.dp))
         Surface(onClick={start(resume)},shape=RoundedCornerShape(28.dp),color=Ocean) {
             Row(Modifier.fillMaxWidth().background(Brush.linearGradient(
                 listOf(Color(0xFF113EB4),Color(0xFF216DEE),Color(0xFF3988FA))))

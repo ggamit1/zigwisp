@@ -1,6 +1,6 @@
 # Zigwisp future plan
 
-Zigwisp 2.4 has 50 Challenge levels, 12 Kids boards, eight bonus Shapes and four practice boards. It includes a skippable tutorial, light and dark themes, saved progress and a timer that measures active play. The priorities below are proposals. No release dates have been set.
+Zigwisp 2.5 has 50 Challenge levels, 12 Kids boards, eight bonus Shapes and four practice boards. It includes a skippable tutorial, light and dark themes, a local profile with 50 avatars, saved progress and a timer that measures active play. The priorities below are proposals. No release dates have been set.
 
 ## First priority — reliable play on real phones
 

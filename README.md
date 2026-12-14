@@ -1,4 +1,4 @@
-# Zigwisp 2.4
+# Zigwisp 2.5
 
 A native Android puzzle game built with Kotlin, Jetpack Compose and Canvas. It runs offline on Android 8.0 or later. No account, ads or network access.
 
@@ -10,6 +10,7 @@ Tap any part of a line. Its tip must have a clear route straight ahead. The tail
 
 - On a fresh install, a three-step tutorial guides you through the first puzzle. Tap the highlighted arrow at each step, or select **Skip tutorial** to play the same board unaided. The tutorial uses no hints and ignores incorrect taps. Returning players open Home.
 - Home offers **Continue**, **Challenge** and **Kids**. Use the moon or sun button on Home or the **Dark mode** switch in Settings. The game remembers your theme.
+- Tap the avatar and name below the Zigwisp logo to open **Profile**. Choose one of 50 avatars, enter a display name of up to 20 characters and tap **Save**. Back discards unsaved edits. The profile and clear counts stay on this device.
 - Challenge has 50 levels in five chapters. Beginner covers 1–10, Medium 11–20, Hard 21–30, Expert 31–40 and Master 41–50. Clearing a level unlocks the next. Scroll to the bottom of Challenge for eight bonus Shapes and four practice puzzles.
 - Kids has twelve colorful boards with unlimited hints and no heart penalty. All Shapes and Kids boards are open from the start.
 - Tap anywhere along a path, including near its tip. The nearest active arrow responds, even during the opening reveal or while a different arrow exits. Taps equally close to two paths are ignored.
@@ -17,7 +18,7 @@ Tap any part of a line. Its tip must have a clear route straight ahead. The tail
 - Hint highlights a safe path and fits the board to the screen. Two hints are available per normal attempt. Kids has unlimited hints and no heart penalty.
 - Grid toggles the dots. Pinch or use + and − to zoom between 100% and 500%. Drag to move around and tap the percentage to fit the board.
 - Settings controls sound, haptics, contrast, reduced motion and restarting a level. Reduced motion skips the path reveal and confetti.
-- Updating to 2.4 preserves existing puzzle IDs, times, unlocks and preferences. Former Medium 1 is now Challenge 11 and former Challenge 1 is now Challenge 21. Upgrading directly from 1.0 keeps completed levels, unlocks and preferences. Individual boards restart because the layouts changed.
+- Updating to 2.5 preserves existing puzzle IDs, times, unlocks and preferences. Former Medium 1 is now Challenge 11 and former Challenge 1 is now Challenge 21. Upgrading directly from 1.0 keeps completed levels, unlocks and preferences. Individual boards restart because the layouts changed.
 
 ## Run and test
 
@@ -37,6 +38,7 @@ Validate checks overlaps and whether all arrows can escape. Play tests the draft
 ## Project map
 
 - Puzzle.kt contains geometry, touch selection, blockers, validation and hints.
+- Profile.kt and Avatars.kt provide the profile editor and offline avatar artwork.
 - Game.kt holds the game session and DataStore persistence.
 - Board.kt handles drawing, animation, zoom, pan and arrow accessibility actions.
 - MainActivity.kt, Controls.kt and Panels.kt implement game navigation, feedback and controls.

@@ -64,7 +64,7 @@ private class Sounds(app: Application) {
     fun play(index: Int, rate:Float=1f) { pool.play(samples[index],.6f,.6f,1,0,rate) }
 }
 
-enum class Panel { HOME, PLAY, LEVELS, SETTINGS, EDITOR, RESET }
+enum class Panel { HOME, PROFILE, PLAY, LEVELS, SETTINGS, EDITOR, RESET }
 
 @Composable
 private fun GameScreen(game: Game, model: GameModel) {
@@ -153,6 +153,7 @@ private fun GameScreen(game: Game, model: GameModel) {
     }
     BackHandler(panel!=Panel.HOME) {
         when (panel) {
+            Panel.PROFILE -> panel=Panel.HOME
             Panel.PLAY -> leave()
             Panel.LEVELS -> closeLevels()
             Panel.EDITOR -> panel=Panel.LEVELS
@@ -160,9 +161,16 @@ private fun GameScreen(game: Game, model: GameModel) {
         }
     }
 
+    if (panel==Panel.PROFILE) {
+        ProfileScreen(game,{panel=Panel.HOME}) {
+            model.saveProfile(it)
+            panel=Panel.HOME
+        }
+        return
+    }
     if (panel==Panel.HOME) {
         Home(game,::start,{ mode=it; panel=Panel.LEVELS },
-            {model.settings(options.copy(dark=!options.dark))},{homeSettings=true})
+            {model.settings(options.copy(dark=!options.dark))},{homeSettings=true},{panel=Panel.PROFILE})
         if(homeSettings) Settings(options,model::settings,{homeSettings=false},null,null)
         return
     }

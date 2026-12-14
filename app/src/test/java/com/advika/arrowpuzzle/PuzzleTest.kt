@@ -17,6 +17,31 @@ class PuzzleTest {
         Arrow("E",listOf(Cell(7,4),Cell(5,4),Cell(5,3)))
     ))
 
+    @Test fun profileRestoresAllAvatarsAndKeepsPuzzleProgress() {
+        assertEquals(50,Avatar.entries.size)
+        assertEquals(50,Avatar.entries.map { it.label }.distinct().size)
+        assertEquals(PlayerProfile(),restore(levels,emptyPreferences()).profile)
+        for (avatar in Avatar.entries) {
+            val saved=preferencesOf(stringPreferencesKey("display_name") to "  Sky  ",
+                stringPreferencesKey("avatar") to avatar.name,
+                stringPreferencesKey("v2_level_301") to "2:1:A,B",
+                timeKey(301) to 1234L,
+                booleanPreferencesKey("dark_mode") to true)
+            val restored=restore(levels,saved)
+            assertEquals(PlayerProfile("Sky",avatar),restored.profile)
+            assertEquals(Attempt(setOf("A","B"),2,1,PlayTime(1234)),restored.attempt)
+            assertTrue(restored.options.dark)
+            assertEquals(restored.profile,restored.withAttempt(Attempt(emptySet())).profile)
+        }
+    }
+
+    @Test fun invalidProfileValuesUseSafeDefaults() {
+        assertEquals(PlayerProfile(),PlayerProfile.restore("  ","unknown"))
+        assertEquals(PlayerProfile("Player",Avatar.Panda),PlayerProfile.restore("x".repeat(21),"Panda"))
+        val emoji="🌟".repeat(20)
+        assertEquals(emoji,PlayerProfile.restore(emoji,null).name)
+    }
+
     @Test fun everyBoardClearsWithHintsOrRandomFreeMoves() {
         assertEquals((1..30).toList(),levels.filter { it.id in 1..30 }.map { it.id })
         assertEquals(12,levels.count { it.kids })

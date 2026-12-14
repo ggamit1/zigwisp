@@ -25,6 +25,17 @@ data class Options(
     val reduced: Boolean = false, val contrast: Boolean = false, val dark: Boolean = false
 )
 
+data class PlayerProfile(val name: String="Player", val avatar: Avatar=Avatar.Fox) {
+    companion object {
+        const val MAX_NAME=20
+
+        fun restore(name: String?, avatar: String?): PlayerProfile {
+            val display=name?.trim()?.takeIf { it.isNotEmpty() && it.codePointCount(0,it.length)<=MAX_NAME }
+            return PlayerProfile(display ?: "Player",Avatar.entries.firstOrNull { it.name==avatar } ?: Avatar.Fox)
+        }
+    }
+}
+
 data class Game(
     val levels: List<Puzzle>,
     val current: Int = Mode.CHALLENGE.ids.first(),
@@ -33,7 +44,8 @@ data class Game(
     val perfect: Set<Int> = emptySet(),
     val options: Options = Options(),
     val draft: Puzzle? = null,
-    val tutorial: Boolean = false
+    val tutorial: Boolean = false,
+    val profile: PlayerProfile = PlayerProfile()
 ) {
     val board get() = draft ?: levels.first { it.id == current }
     val attempt get() = attempts[board.id] ?: Attempt(board.ids)
@@ -70,6 +82,8 @@ data class Game(
     }
 }
 
+private val nameKey = stringPreferencesKey("display_name")
+private val avatarKey = stringPreferencesKey("avatar")
 private val currentKey = intPreferencesKey("current")
 private val finishedKey = stringSetPreferencesKey("completed")
 private val perfectKey = stringSetPreferencesKey("perfect")
@@ -99,7 +113,8 @@ internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
     val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: Mode.CHALLENGE.ids.first()
     val tutorial=(values[tutorialKey] ?: values.asMap().isEmpty()) && id==Mode.CHALLENGE.ids.first()
     return Game(levels,id,attempts,ids(finishedKey),ids(perfectKey),
-        options.copy(dark=values[darkKey] ?: false),tutorial=tutorial)
+        options.copy(dark=values[darkKey] ?: false),tutorial=tutorial,
+        profile=PlayerProfile.restore(values[nameKey],values[avatarKey]))
 }
 
 class GameModel(app: Application): AndroidViewModel(app) {
@@ -126,6 +141,8 @@ class GameModel(app: Application): AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 store.edit { prefs ->
+                    prefs[nameKey] = fresh.profile.name
+                    prefs[avatarKey] = fresh.profile.avatar.name
                     prefs[currentKey] = fresh.current
                     prefs[darkKey] = fresh.options.dark
                     prefs[tutorialKey] = fresh.tutorial
@@ -146,6 +163,7 @@ class GameModel(app: Application): AndroidViewModel(app) {
         }
     }
 
+    fun saveProfile(profile: PlayerProfile) = change { it.copy(profile=profile) }
     fun skipTutorial() = change { it.copy(tutorial=false) }
     fun settings(options: Options) = change { it.copy(options=options) }
     fun timing(board: Puzzle, running: Boolean) = change { game ->
