@@ -36,6 +36,64 @@ class PuzzleTest {
         }
     }
 
+    @Test fun learningTracksIncreaseGraduallyAndEndSeparately() {
+        assertEquals(levels.size,levels.map { it.id }.distinct().size)
+        for (mode in listOf(Mode.BEGINNER,Mode.MEDIUM)) {
+            val track=levels.filter { it.mode==mode }
+            assertEquals(mode.ids.toList(),track.map { it.id })
+            assertEquals(10,track.size)
+            var lastDepth=0
+            for ((index,level) in track.withIndex()) {
+                assertEquals("Level ${index+1}",level.title)
+                assertEquals(mode.label,level.difficulty)
+                assertEquals(index+(if(mode==Mode.BEGINNER) 3 else 13),level.ids.size)
+                assertEquals(track.getOrNull(index+1)?.id,level.nextId)
+                var active=level.ids
+                var depth=0
+                while(active.isNotEmpty()) {
+                    active=active.filter { level.blocker(it,active)!=null }.toSet()
+                    depth++
+                }
+                assertTrue(depth>=lastDepth)
+                lastDepth=depth
+            }
+        }
+    }
+
+    @Test fun newPlayersStartOnBeginnerAndModesResumeIndependently() {
+        val fresh=restore(levels,emptyPreferences())
+        assertEquals(301,fresh.homeLevel)
+        val cleared=fresh.withAttempt(Attempt(emptySet()))
+        assertEquals(302,cleared.homeLevel)
+        assertEquals(302,cleared.unlocked(Mode.BEGINNER))
+        assertEquals(311,cleared.unlocked(Mode.MEDIUM))
+        assertEquals(1,cleared.unlocked(Mode.CHALLENGE))
+        val saved=preferencesOf(intPreferencesKey("current") to 312,
+            stringSetPreferencesKey("completed") to setOf("1","301","311","999"),
+            stringSetPreferencesKey("perfect") to setOf("301","311"),
+            stringPreferencesKey("v2_level_312") to "2:1:A,B")
+        val restored=restore(levels,saved)
+        assertEquals(312,restored.homeLevel)
+        assertEquals(Attempt(setOf("A","B"),2,1),restored.attempt)
+        assertEquals(setOf(301,311),restored.perfect)
+        assertEquals(setOf(1,301,311),restored.completed)
+        assertEquals(302,restored.resume(Mode.BEGINNER))
+        assertEquals(2,restored.resume(Mode.CHALLENGE))
+        assertEquals(313,restored.withAttempt(Attempt(emptySet())).homeLevel)
+    }
+
+    @Test fun touchPaddingRespectsNearbyPathsAndZoom() {
+        val dense=touchRadius(30f,2f)
+        assertEquals("A",first.hit(-.68f,2f,dense,first.ids))
+        assertNull(first.hit(-1f,2f,dense,first.ids))
+        assertEquals("B",first.hit(1.55f,1f,dense,first.ids))
+        assertNull(first.hit(1.5f,1f,dense,first.ids))
+        assertEquals("A",first.hit(1.5f,1f,dense,first.ids-"B"))
+        assertEquals("A",first.hit(-.39f,0f,touchRadius(124f,2f),first.ids))
+        assertEquals("A",first.hit(-.32f,0f,touchRadius(320f,2f),first.ids))
+        assertNull(first.hit(-.48f,0f,touchRadius(320f,2f),first.ids))
+    }
+
     @Test fun nearestBlockerAndHeartLoss() {
         assertEquals(Cell(5,2) to "D",first.blocker("E",first.ids))
         assertEquals(Cell(5,1) to "C",first.blocker("E",first.ids-"D"))
@@ -61,11 +119,11 @@ class PuzzleTest {
     }
 
     @Test fun clearingAndReplayingKeepsUnlocks() {
-        val clear=Game(levels).withAttempt(Attempt(emptySet()))
-        assertEquals(2,clear.unlocked)
+        val clear=Game(levels,current=1).withAttempt(Attempt(emptySet()))
+        assertEquals(2,clear.unlocked(Mode.CHALLENGE))
         assertEquals(setOf(1),clear.perfect)
         val replay=clear.withAttempt(Attempt(first.ids,1))
-        assertEquals(2,replay.unlocked)
+        assertEquals(2,replay.unlocked(Mode.CHALLENGE))
         assertEquals(clear.perfect,replay.perfect)
     }
 
@@ -92,7 +150,7 @@ class PuzzleTest {
         for(id in listOf(101,201)){
             val clear=Game(levels,current=id).withAttempt(Attempt(emptySet()))
             assertTrue(id in clear.completed)
-            assertEquals(1,clear.unlocked)
+            assertEquals(1,clear.unlocked(Mode.CHALLENGE))
         }
         val b=levels.first { it.kids }
         val blocked=b.ids.first { b.blocker(it,b.ids)!=null }
@@ -107,7 +165,7 @@ class PuzzleTest {
             stringPreferencesKey("level_3") to "1:1:ABC",
             stringPreferencesKey("options") to "00101")
         val updated=restore(levels,v1)
-        assertEquals(3,updated.unlocked)
+        assertEquals(3,updated.unlocked(Mode.CHALLENGE))
         assertEquals(updated.board.ids,updated.attempt.active)
         assertFalse(updated.options.sound)
         val v2=preferencesOf(intPreferencesKey("current") to 30,

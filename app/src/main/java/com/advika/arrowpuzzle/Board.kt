@@ -25,7 +25,9 @@ val Paper = Color(0xFFFBFCFF)
 val Slate = Color(0xFF51617B)
 val Soft = Color(0xFFEDF2F9)
 
-data class Motion(val id: String, val obstruction: Cell? = null)
+class Motion(val obstruction: Cell?) {
+    val progress=Animatable(0f)
+}
 
 
 // The shaped background stays visible as paths leave the board.
@@ -86,7 +88,7 @@ internal fun DrawScope.drawArrow(
 
 @Composable
 fun Board(
-    board: Puzzle, turn: Attempt, options: Options, motion: Motion?, progress: ()->Float,
+    board: Puzzle, turn: Attempt, options: Options, motions: Map<String,Motion>,
     camera: Camera, hint: String?, pulse: ()->Float, onTap: (String)->Unit, modifier: Modifier
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -94,6 +96,7 @@ fun Board(
     LaunchedEffect(Unit) {
         if(entry.value<1f) entry.animateTo(1f,tween(740,easing=LinearEasing))
     }
+    var skipEntry by remember { mutableStateOf(false) }
     var pressed by remember(board) { mutableStateOf<String?>(null) }
     val density=LocalDensity.current
     val spacing=minOf(size.width/(board.width+.9f),size.height/(board.height+.8f),with(density){62.dp.toPx()})
@@ -102,7 +105,7 @@ fun Board(
     val origin=Offset((size.width-(board.width-1)*pitch)/2,(size.height-(board.height-1)*pitch)/2)+camera.pan
     val latestTap by rememberUpdatedState(onTap)
     val active by rememberUpdatedState(turn.active)
-    val busy by rememberUpdatedState(motion!=null || turn.over)
+    val busy by rememberUpdatedState(turn.over)
     val line=remember { Path() }
     val triangle=remember { Path() }
     val shape=remember(board) { silhouette(board.shape) }
@@ -112,17 +115,22 @@ fun Board(
         .pointerInput(board,size) {
             awaitEachGesture {
                 val down=awaitFirstDown(requireUnconsumed=false)
+                // A touch finishes the reveal immediately, even on the first frame.
+                skipEntry=true
                 val s=spacing*camera.zoom
+                if (s<=0f) return@awaitEachGesture
                 val center=Offset(size.width/2f,size.height/2f)
                 val local=(down.position-center-camera.pan)/s+Offset((board.width-1)/2f,(board.height-1)/2f)
-                val id=if (busy || entry.value<.93f) null else board.hit(local.x,local.y,min(.48f,21.dp.toPx()/s),active)
+                val radius=touchRadius(s,1.dp.toPx())
+                val id=if (busy) null else board.hit(local.x,local.y,radius,active)
+                val slop=viewConfiguration.touchSlop * if(camera.zoom>1f) 1f else 1.5f
                 pressed=id
                 var moved=false
                 try {
                     do {
                         val event=awaitPointerEvent()
                         val first=event.changes.first()
-                        if (event.changes.size>1 || (first.position-down.position).getDistance()>viewConfiguration.touchSlop || first.isConsumed) {
+                        if (event.changes.size>1 || (first.position-down.position).getDistance()>slop || first.isConsumed) {
                             moved=true
                             pressed=null
                         }
@@ -138,8 +146,7 @@ fun Board(
         }) {
         Canvas(Modifier.fillMaxSize()) {
             if (pitch<=0f) return@Canvas
-            val intro=entry.value
-            val fraction=progress().coerceIn(0f,1f)
+            val intro=if(skipEntry) 1f else entry.value
             val shaped=board.shape.isNotBlank() && board.shape!="Maze"
             val theme=when(board.shape) {
                 "Heart" -> Pink
@@ -164,7 +171,9 @@ fun Board(
                     theme.copy(alpha=.32f) else Color(0xFFCAD5E3)),stroke*.43f*intro,point)
             }
             for ((index,a) in board.arrows.withIndex()) {
-                val moving=a.id==motion?.id
+                val motion=motions[a.id]
+                val moving=motion!=null
+                val fraction=motion?.progress?.value ?: 0f
                 if (!moving && a.id !in turn.active) continue
                 val blocked=moving && motion.obstruction!=null
                 val focused=hint==a.id && !moving

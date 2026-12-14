@@ -26,7 +26,7 @@ data class Options(
 
 data class Game(
     val levels: List<Puzzle>,
-    val current: Int = 1,
+    val current: Int = Mode.BEGINNER.ids.first,
     val attempts: Map<Int,Attempt> = emptyMap(),
     val completed: Set<Int> = emptySet(),
     val perfect: Set<Int> = emptySet(),
@@ -35,7 +35,24 @@ data class Game(
 ) {
     val board get() = draft ?: levels.first { it.id == current }
     val attempt get() = attempts[board.id] ?: Attempt(board.ids)
-    val unlocked get() = ((completed.filter { it in 1..30 }.maxOrNull() ?: 0)+1).coerceIn(1,30)
+    fun unlocked(mode: Mode): Int {
+        if (mode==Mode.KIDS || mode==Mode.SHAPES) return mode.ids.last
+        val highest = completed.filter { it in mode.ids }.maxOrNull()
+        return if (highest==null) mode.ids.first else minOf(highest+1,mode.ids.last)
+    }
+    fun resume(mode: Mode): Int {
+        val limit=unlocked(mode)
+        if (current in mode.ids && current<=limit) {
+            val previous = attempts[current]
+            if (previous?.won!=true) return current
+            if (current<limit) return current+1
+        }
+        return mode.ids.lastOrNull { it<=limit && attempts[it]?.over==false }
+            ?: mode.ids.firstOrNull { it !in completed && it<=limit } ?: mode.ids.first
+    }
+    val homeLevel get() = board.mode?.let { resume(it) }
+        ?: if (attempt.won) board.nextId ?: resume(Mode.BEGINNER) else current
+
     fun withAttempt(value: Attempt): Game {
         val id = board.id
         val clear = id>0 && value.won
@@ -54,8 +71,9 @@ private val optionsKey = stringPreferencesKey("options")
 private fun key(id:Int) = stringPreferencesKey("v2_level_$id")
 
 internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
+    val playable = levels.filter { it.id>0 }.map { it.id }.toSet()
     fun ids(key: Preferences.Key<Set<String>>) =
-        values[key].orEmpty().mapNotNull { it.toIntOrNull() }.filter { it in 1..30 || it in 101..112 || it in 201..208 }.toSet()
+        values[key].orEmpty().mapNotNull { it.toIntOrNull() }.filter { it in playable }.toSet()
     val attempts = levels.mapNotNull { level ->
         val fields = values[key(level.id)]?.split(':') ?: return@mapNotNull null
         if (fields.size != 3) return@mapNotNull null
@@ -67,7 +85,7 @@ internal fun restore(levels: List<Puzzle>, values: Preferences): Game {
     }.toMap()
     val o = values[optionsKey].orEmpty()
     val options = if (o.length==5) Options(o[0]=='1',o[1]=='1',o[2]=='1',o[3]=='1',o[4]=='1') else Options()
-    val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: 1
+    val id = values[currentKey]?.takeIf { n -> levels.any { it.id==n } } ?: Mode.BEGINNER.ids.first
     return Game(levels,id,attempts,ids(finishedKey),ids(perfectKey),options)
 }
 
@@ -119,7 +137,8 @@ class GameModel(app: Application): AndroidViewModel(app) {
     }
     fun restart() = change { it.withAttempt(Attempt(it.board.ids)) }
     fun choose(id: Int) = change { game ->
-        if ((id in 1..30 && id > game.unlocked) || game.levels.none { it.id==id }) game
+        val level = game.levels.firstOrNull { it.id==id } ?: return@change game
+        if (level.mode!=null && id > game.unlocked(level.mode)) game
         else {
             val next = game.copy(current=id,draft=null)
             if (next.attempt.over) next.withAttempt(Attempt(next.board.ids)) else next

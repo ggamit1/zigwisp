@@ -119,6 +119,24 @@ def bake(idx,name,w,h,minimum,depth,kid=False):
                 paths=arrows)
 
 
+def learning_levels():
+    # Fixed seeds add one arrow per level and gradually lengthen blocker chains.
+    layouts = [
+        (4,4,30009), (5,5,40004), (5,6,50018), (6,6,60028), (6,7,70020),
+        (6,8,80022), (7,7,90002), (7,8,100001), (7,9,110002), (8,8,120030),
+        (8,9,130012), (8,10,140090), (9,9,150025), (9,10,160005), (9,11,170026),
+        (10,10,180036), (10,11,190022), (10,11,200010), (10,12,210049), (11,11,220000),
+    ]
+    for index,(w,h,seed) in enumerate(layouts):
+        rng=random.Random(seed)
+        paths,_=peel(mask('Maze',w,h)[0],w,h,True,rng)
+        assert len(paths)==index+3
+        rng.shuffle(paths)
+        yield dict(id=301+index,width=w,height=h,
+                   difficulty='Beginner' if index<10 else 'Medium',
+                   paths={ascii_uppercase[i]:path for i,(path,_) in enumerate(paths)})
+
+
 if __name__=="__main__":
     pack=[]
     for i in range(1,31):
@@ -144,4 +162,5 @@ if __name__=="__main__":
     starter=json.loads((ROOT/'starter-levels.json').read_text())['levels']
     for i,b in enumerate(starter[:4],1):
         pack.append(dict(id=-i,width=b['width'],height=b['height'],difficulty='Practice',paths=b['paths']))
+    pack.extend(learning_levels())
     (ROOT/'app/src/main/assets/levels.json').write_text('[\n'+',\n'.join(json.dumps(b) for b in pack)+'\n]\n')

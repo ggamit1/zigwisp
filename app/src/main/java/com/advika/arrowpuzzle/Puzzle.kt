@@ -3,6 +3,11 @@ package com.advika.arrowpuzzle
 import com.google.gson.JsonParser
 import kotlin.math.*
 
+// Keep a comfortable hit area in dp, including the tip at high zoom.
+// The cell cap prevents an empty lane from selecting its neighbour.
+internal fun touchRadius(pitchPx: Float, density: Float) =
+    (26f*density/pitchPx).coerceIn(.36f,.74f)
+
 data class Cell(val x: Int, val y: Int) {
     operator fun plus(other: Cell) = Cell(x + other.x, y + other.y)
     fun directionFrom(other: Cell) = Cell((x - other.x).sign, (y - other.y).sign)
@@ -43,20 +48,29 @@ data class Arrow(val id: String, val points: List<Cell>) {
     }
 }
 
+enum class Mode(val label: String, val ids: IntRange) {
+    BEGINNER("Beginner",301..310), MEDIUM("Medium",311..320),
+    CHALLENGE("Challenge",1..30), SHAPES("Shapes",201..208), KIDS("Kids",101..112);
+
+    fun number(id: Int) = id - ids.first + 1
+}
+
 class Puzzle(val id: Int, val width: Int, val height: Int, val difficulty: String, val arrows: List<Arrow>,
              val shape:String="", val mask:List<String> = emptyList()) {
-    val kids get() = id in 101..112
-    val special get() = id in 201..208
+    val mode = Mode.entries.firstOrNull { id in it.ids }
+    val kids get() = mode==Mode.KIDS
+    val special get() = mode==Mode.SHAPES
+    val number get() = mode?.number(id) ?: id
     val title get() = when {
         kids -> "Kids · $shape"
         special -> shape
         id==0 -> "Playtest"
         id<0 -> "Practice ${-id}"
-        else -> "Level $id"
+        else -> "Level $number"
     }
-    val nextId get() = when(id) {
-        in 1..29, in 101..111, in 201..207 -> id+1
-        in -3..-1 -> id-1
+    val nextId get() = when {
+        mode!=null && id<mode.ids.last -> id+1
+        id in -3..-1 -> id-1
         else -> null
     }
     val grid = buildList {
@@ -112,9 +126,10 @@ class Puzzle(val id: Int, val width: Int, val height: Int, val difficulty: Strin
 
     fun hit(x: Float, y: Float, radius: Float, active: Set<String>): String? {
         var nearest: String? = null
-        var best = radius
+        var best = Float.POSITIVE_INFINITY
         for (path in arrows) if (path.id in active) {
             val d = path.distance(x,y)
+            if (d>radius) continue
             if (abs(d-best)<.001f) nearest = null
             else if (d<best) {
                 best = d

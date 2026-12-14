@@ -56,11 +56,13 @@ private class Sounds(app: Application) {
     fun play(index: Int, rate:Float=1f) { pool.play(samples[index],.6f,.6f,1,0,rate) }
 }
 
-enum class Panel { PLAY, LEVELS, SETTINGS, EDITOR, RESET }
+enum class Panel { HOME, PLAY, LEVELS, SETTINGS, EDITOR, RESET }
 
 @Composable
 private fun GameScreen(game: Game, model: GameModel) {
-    var panel by rememberSaveable { mutableStateOf(Panel.PLAY) }
+    var panel by rememberSaveable { mutableStateOf(if(game.draft==null) Panel.HOME else Panel.PLAY) }
+    var mode by rememberSaveable { mutableStateOf(game.board.mode ?: Mode.BEGINNER) }
+    var homeSettings by rememberSaveable { mutableStateOf(false) }
     val board=game.board
     val turn=game.attempt
     val options=game.options
@@ -70,21 +72,21 @@ private fun GameScreen(game: Game, model: GameModel) {
     val view=LocalView.current
     val audio=remember { Sounds(model.getApplication()) }
     DisposableEffect(audio) { onDispose { audio.pool.release() } }
-    var motion by remember(board) { mutableStateOf<Motion?>(null) }
+    val motions=remember(board,replay) { mutableStateMapOf<String,Motion>() }
+    val blocked=motions.values.any { it.obstruction!=null }
     var hint by rememberSaveable(board.id) { mutableStateOf<String?>(null) }
-    val progress=remember(board,motion) { Animatable(0f) }
     val pulse=remember { Animatable(0f) }
-    val action=motion
-    LaunchedEffect(action) {
-        if (action!=null) {
-            val length=board.arrows.first { it.id==action.id }.cells.size
+    for ((id,action) in motions) key(action) {
+        LaunchedEffect(action) {
+            val length=board.arrows.first { it.id==id }.cells.size
             val ms=when {
                 action.obstruction!=null -> 450
                 options.reduced -> 100
                 else -> minOf(520,260+length*14)
             }
-            progress.animateTo(1f,tween(ms,easing=if(action.obstruction==null) CubicBezierEasing(.28f,.05f,.52f,.94f) else LinearEasing))
-            motion=null
+            val easing=if(action.obstruction==null) CubicBezierEasing(.28f,.05f,.52f,.94f) else LinearEasing
+            action.progress.animateTo(1f,tween(ms,easing=easing))
+            motions.remove(id)
         }
     }
     LaunchedEffect(hint,options.reduced) {
@@ -95,15 +97,17 @@ private fun GameScreen(game: Game, model: GameModel) {
     }
 
     fun leave() {
+        motions.clear()
         hint=null
         if (game.draft!=null) {
             model.preview(null)
             panel=Panel.EDITOR
-        } else panel=Panel.LEVELS
+        } else panel=if(board.id<0) Panel.HOME else Panel.LEVELS
     }
     fun start(id: Int) {
         hint=null
         model.choose(id)
+        model.state.value?.board?.mode?.let { mode=it }
         panel=Panel.PLAY
     }
     fun reset() {
@@ -113,29 +117,38 @@ private fun GameScreen(game: Game, model: GameModel) {
         panel=Panel.PLAY
     }
     fun tap(id: String) {
-        if (motion!=null || turn.over || panel!=Panel.PLAY || id !in turn.active) return
-        val obstacle=board.blocker(id,turn.active)
-        motion=Motion(id,obstacle?.first)
+        // A second tap can arrive before Compose has drawn the previous move.
+        val live=model.state.value ?: return
+        val attempt=live.attempt
+        if (live.board!=board || id in motions || attempt.over || panel!=Panel.PLAY || id !in attempt.active) return
+        val obstacle=board.blocker(id,attempt.active)
+        motions[id]=Motion(obstacle?.first)
         if (hint==id) hint=null
         if (options.sound) when {
             obstacle!=null -> audio.play(1)
-            turn.active.size==1 -> audio.play(2)
-            else -> audio.play(0,if(board.kids) 1f+(turn.active.size%5)*.105f else 1f)
+            attempt.active.size==1 -> audio.play(2)
+            else -> audio.play(0,if(board.kids) 1f+(attempt.active.size%5)*.105f else 1f)
         }
         if (options.haptics) view.performHapticFeedback(if (obstacle!=null && !board.kids)
             HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.VIRTUAL_KEY)
         model.tap(id)
     }
-    BackHandler(panel!=Panel.LEVELS) {
+    BackHandler(panel!=Panel.HOME) {
         when (panel) {
-            Panel.PLAY -> if(motion==null) leave()
+            Panel.PLAY -> leave()
+            Panel.LEVELS -> panel=Panel.HOME
             Panel.EDITOR -> panel=Panel.LEVELS
             else -> panel=Panel.PLAY
         }
     }
 
+    if (panel==Panel.HOME) {
+        Home(game,::start,{ mode=it; panel=Panel.LEVELS },{homeSettings=true})
+        if(homeSettings) Settings(options,model::settings,{homeSettings=false},null,null)
+        return
+    }
     if (panel==Panel.LEVELS) {
-        Levels(game,::start,{ panel=Panel.EDITOR },{panel=Panel.PLAY})
+        Levels(game,mode,::start,{ panel=Panel.EDITOR },{panel=Panel.HOME})
         return
     }
     if (panel==Panel.EDITOR) {
@@ -145,11 +158,13 @@ private fun GameScreen(game: Game, model: GameModel) {
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         val compact=maxHeight<560.dp
         val message=when {
-            motion?.obstruction!=null -> if(board.kids) "Try another arrow!" else "Blocked! Clear the marked path first."
+            blocked -> if(board.kids) "Try another arrow!" else "Blocked! Clear the marked path first."
             hint!=null -> "Tap the blue arrow to clear it."
             turn.over -> ""
             camera.zoom>1.001f -> "Drag to move  ·  Tap the percentage to fit"
             board.kids -> "Find a clear path!  ·  Unlimited hints"
+            board.id==301 -> "Tap an arrow with a clear path ahead."
+            board.id==302 -> "Tap anywhere along a line to send it out."
             board.id==1 && turn.active.size==board.ids.size -> "Find a clear exit  ·  Pinch or tap + to zoom"
             board.id>0 && !board.special && board.shape!="Maze" -> board.shape
             board.id==-1 -> "Tap anywhere on the arrow."
@@ -160,20 +175,20 @@ private fun GameScreen(game: Game, model: GameModel) {
         }
         Column(Modifier.widthIn(max=670.dp).fillMaxSize().padding(vertical=if(compact) 0.dp else 12.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
-            Header(board,turn,compact,options.reduced,{ if(motion==null) leave() },{ if(motion==null) panel=Panel.SETTINGS })
+            Header(board,turn,compact,options.reduced,::leave,{ panel=Panel.SETTINGS })
             Spacer(Modifier.height(if(compact) 0.dp else 12.dp))
             // Scope gesture coroutines and remembered callbacks to a single puzzle.
             key(board,replay) {
-                Board(board,turn,options,motion,{progress.value},camera,hint,{pulse.value},{ id -> tap(id) },
+                Board(board,turn,options,motions,camera,hint,{pulse.value},{ id -> tap(id) },
                     Modifier.fillMaxWidth().weight(1f))
             }
             if(!compact || message.isNotEmpty()) Box(Modifier.height(if(compact) 23.dp else 42.dp),
                 contentAlignment=Alignment.Center) {
-                Text(message,color=if(motion?.obstruction!=null) Red else Slate,
+                Text(message,color=if(blocked) Red else Slate,
                     textAlign=TextAlign.Center,fontSize=14.sp)
             }
             Row(horizontalArrangement=Arrangement.spacedBy(if(this@BoxWithConstraints.maxWidth<365.dp) 9.dp else 22.dp)) {
-                Action("Hint",compact,turn.hints>0 && !turn.over && hint==null && motion==null,if(board.kids) -1 else turn.hints) {
+                Action("Hint",compact,turn.hints>0 && !turn.over && hint==null,if(board.kids) -1 else turn.hints) {
                     camera.adjust(1f,scope,options.reduced)
                     hint=board.hint(turn.active)
                     if (hint!=null) model.hint()
@@ -189,26 +204,27 @@ private fun GameScreen(game: Game, model: GameModel) {
             if(game.draft==null) ({start(-1)}) else null)
         Panel.RESET -> Prompt("Restart this level?","The arrows, hearts and hints will reset.",
             "Restart",::reset,"Cancel",{panel=Panel.PLAY})
-        else -> if (turn.over && motion==null) {
+        else -> if (turn.over && motions.isEmpty()) {
             if (!turn.won) {
                 Prompt("Out of hearts","Try again with three fresh hearts.","Try again",::reset,
-                    if(board.id==0) "Editor" else "Levels",::leave)
+                    when { board.id==0 -> "Editor"; board.id<0 -> "Home"; else -> "Levels" },::leave)
             } else {
-                val next=if(board.id==-4) game.unlocked else board.nextId
+                val next=if(board.id==-4) game.resume(Mode.BEGINNER) else board.nextId
                 val body=when {
                     board.id==0 -> "Your puzzle works! Return to the editor to refine it."
                     board.id==30 -> "All 30 challenge levels cleared!"
-                    board.id==-4 -> "Practice complete! Ready for the challenge?"
+                    board.id==-4 -> "Practice complete! Ready for Beginner?"
+                    board.id==310 || board.id==320 -> "All 10 ${board.difficulty} levels cleared!"
                     board.id<0 -> "You found every open exit!"
                     board.kids -> "You cleared the ${board.shape.lowercase()}!  ★"
                     board.special -> "${board.shape} cleared!  ·  ${game.completed.count { it in 201..208 }} of 8 shapes"
-                    turn.hearts==3 -> "Perfect clear  ·  Level ${board.id}"
-                    else -> "Level ${board.id} complete  ·  ${turn.hearts} of 3 hearts left"
+                    turn.hearts==3 -> "Perfect clear  ·  Level ${board.number}"
+                    else -> "Level ${board.number} complete  ·  ${turn.hearts} of 3 hearts left"
                 }
                 val primary=when {
                     board.id==0 -> "Edit puzzle"
                     next==null -> "All levels"
-                    board.id==-4 -> "Play"
+                    board.id==-4 -> "Play Beginner"
                     board.kids || board.special -> "Next shape"
                     else -> "Next level"
                 }
